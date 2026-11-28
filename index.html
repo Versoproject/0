@@ -47680,7 +47680,7 @@ async function zzz_native_launch(url) {
 function zzz_native_cmd_able(url) {
 
   try {
-    return zzz14b17_in_app() && zzz14b17_app_code() >= 65 && /^intent:\/\/quick\/(overse|mcwin|mcwinclose|gatekey|tvplay|quiet|read|readstop|home|buzz|kblang|kbset|mbtop|mbpause|media|mediactl|mediamode|mediaon|multiboard|mbcounts|notifsync|repairex|user|mediaactual|mediaact|mediapls|mediaplaces|vistuck|mediapend|feedcfg|feedpend|mediadone|actdiag|mcnow|readfetch|vipacks|qcb|ring|relaunch|webview|webpend|rsplaces|webprefs|mspace|kbmark|kbvoice|webfavs)\b/.test(String(url || 'intent://quick/quiet'))
+    return zzz14b17_in_app() && zzz14b17_app_code() >= 65 && /^intent:\/\/quick\/(overse|hybridpart|mcwin|mcwinclose|gatekey|tvplay|quiet|read|readstop|home|buzz|kblang|kbset|mbtop|mbpause|media|mediactl|mediamode|mediaon|multiboard|mbcounts|notifsync|repairex|user|mediaactual|mediaact|mediapls|mediaplaces|vistuck|mediapend|feedcfg|feedpend|mediadone|actdiag|mcnow|readfetch|vipacks|qcb|ring|relaunch|webview|webpend|rsplaces|webprefs|mspace|kbmark|kbvoice|webfavs)\b/.test(String(url || 'intent://quick/quiet'))
       && 'Notification' in window && Notification.permission === 'granted' && 'serviceWorker' in navigator;
   } catch (e) { return false; }
 }
@@ -58495,7 +58495,7 @@ function zzz2rws_queue_sync() {
   zzz2rws_sync_gold();
 })();
 
-const VERSO_BUILD = '2026-11-28 19:37';
+const VERSO_BUILD = '2026-11-28 20:11';
 
 const ZZZ_DEV_AUTO_UPDATE = true;
 let zzzDevAuSig = null, zzzDevAuAt = 0, zzzDevAuBusy = false;
@@ -69928,7 +69928,7 @@ function zzz14b17_is_android() {
   return /Linux/i.test(ua) && !/CrOS/i.test(ua) && (navigator.maxTouchPoints || 0) > 0;
 }
 
-const ZZZ14B17_APP_LATEST = 440;
+const ZZZ14B17_APP_LATEST = 441;
 
 function zzz_canon_url() {
   try {
@@ -72558,7 +72558,7 @@ async function zzz_hyb_window(id, row) {
   tog.addEventListener('click', async () => {
     try { const r = await zzz4r7_rpc('verso_hybrid_mark', { p_scope: 'entry', p_key: String(id), p_active: !on });
       if (!r || !r.ok) return say(ZZZ_HYB_REASON[r && r.reason] || ZZZ_HYB_REASON.bad_input);
-      on = !on; paint(); say(on ? '✓ #' + id + ' is HYBRID - it goes into your offline copy.' : '✓ #' + id + ' is no longer kept offline.', true);
+      on = !on; paint(); zzz_hyb_part_soon(); say(on ? '✓ #' + id + ' is HYBRID - it goes into your offline copy.' : '✓ #' + id + ' is no longer kept offline.', true);
     } catch (e) { say('That did not work - try again.'); }
   });
   row1.appendChild(tog);
@@ -72582,6 +72582,31 @@ async function zzz_hyb_window(id, row) {
   paint();
 }
 
+const ZZZ_HYB_APP = 441;
+let zzzHybT = null;
+function zzz_hyb_part_soon() { clearTimeout(zzzHybT); zzzHybT = setTimeout(() => zzz_hyb_part_update(false), 20000); }
+async function zzz_hyb_part_update(loud) {
+  const say = (x, k) => { if (loud) zzz6f2_show_toast(x, k || 'ok', 6000); };
+  if (!zzz_hyb_my_device()) return say('Only MY DEVICE keeps an offline copy.', 'warn');
+  const uk = zzz4r7_uk_open(); if (!uk) return say('Open your KEY LOCK first (MV PHRASE) - the offline copy is locked with your own key.', 'warn');
+  try {
+    const r = await zzz4r7_rpc('verso_hybrid_list'); if (!r || !r.ok) return say('Log in first.', 'warn');
+    const ids = (r.entries || []).map((e) => Number(e.id)), mode = {}; (r.entries || []).forEach((e) => { mode[e.id] = e.mode; });
+    const items = [];
+    for (let i = 0; i < ids.length; i += 200) {
+      const part = ids.slice(i, i + 200);
+      const { data: es } = await sb.from('verso_entries').select('entry_id, entry_date, username, fields_json, entry_status, updated_at').in('entry_id', part);
+      const { data: ns } = await sb.from('verso_chat_notes').select('id, entry_key, username, note_text, note_name, note_number, created_at, is_private, note_to').in('entry_key', part.map(String)).order('created_at', { ascending: true }).limit(20000);
+      (es || []).forEach((e) => items.push({ id: e.entry_id, mode: mode[e.entry_id] || 'read', e, notes: (ns || []).filter((n) => String(n.entry_key) === String(e.entry_id)) }));
+    }
+    const box = await zzz4r7_seal_bytes(uk.key, new TextEncoder().encode(JSON.stringify({ v: 1, at: new Date().toISOString(), items })), 'verso-hybrid-part');
+    const w = await zzz4r7_rpc('verso_hybrid_part_put', { p_box: box, p_uk_id: String(uk.id || ''), p_items: items.length });
+    if (!w || !w.ok) return say(w && w.reason === 'bad_box' ? 'The offline copy is too big (4 MB) - mark less.' : 'The offline copy could not be saved.', 'warn');
+    let inApp = false; try { inApp = zzz14b17_in_app() && zzz14b17_app_code() >= ZZZ_HYB_APP && zzz_native_cmd('intent://quick/hybridpart'); } catch (e) {}
+    say('✓ Offline copy locked: ' + items.length + ' records' + (inApp ? ' → Downloads/Verso' : ' (the Verso app writes it into Downloads/Verso)') + '.');
+  } catch (e) { say('The offline copy could not be made - try again.', 'warn'); }
+}
+
 function zzz_hyb_box(host) {
   const box = zzz10m5_el('div', 'zzz10m5-box'); box.setAttribute('data-5s', 'HYBRID'); box.setAttribute('data-vlabel', 'VERSO › SETTINGS › Advanced setup › HYBRID'); box.setAttribute('data-vkind', 'SETUP');
   box.appendChild(zzz10m5_el('h3', '', '⇄ HYBRID · offline on MY DEVICE'));
@@ -72596,10 +72621,12 @@ function zzz_hyb_box(host) {
     const go = document.createElement('button'); go.type = 'button'; go.className = 'zzz16-btn'; go.textContent = '⇄ ADD';
     go.addEventListener('click', async () => { const k = inp.value.trim(); if (!k) { inp.style.outline = '2px solid #ff6b6b'; return; } inp.style.outline = '';
       try { const x = await zzz4r7_rpc('verso_hybrid_mark', { p_scope: scope, p_key: k, p_active: true }); if (!x || !x.ok) return say(ZZZ_HYB_REASON[x && x.reason] || ZZZ_HYB_REASON.bad_input);
-        inp.value = ''; say('✓ ' + label + ' ' + k + ' is HYBRID.', true); load(); } catch (e) { say('That did not work - try again.'); } });
+        inp.value = ''; say('✓ ' + label + ' ' + k + ' is HYBRID.', true); load(); zzz_hyb_part_soon(); } catch (e) { say('That did not work - try again.'); } });
     r.append(inp, go); box.appendChild(r);
   };
   add('project', 'PROJECT NUMBER'); add('category', 'PROJECT CATEGORY');
+  const upd = document.createElement('button'); upd.type = 'button'; upd.className = 'zzz16-btn'; upd.textContent = '⇩ UPDATE OFFLINE COPY'; upd.style.margin = '6px 0';
+  upd.addEventListener('click', () => zzz_hyb_part_update(true)); box.appendChild(upd);
   const perms = zzz10m5_el('div', 'zzz10m5-txt', ''); box.appendChild(perms);
   async function load() {
     list.textContent = '';
@@ -72610,7 +72637,7 @@ function zzz_hyb_box(host) {
         const l = zzz10m5_el('div', ''); l.style.cssText = 'display:flex;gap:6px;align-items:center;margin:3px 0';
         const tx = zzz10m5_el('span', '', (m.scope === 'entry' ? '#' : m.scope === 'project' ? 'PROJECT ' : 'CATEGORY ') + m.key + (m.active ? '' : ' · off')); tx.style.flex = '1';
         const b = document.createElement('button'); b.type = 'button'; b.className = 'zzz16-btn'; b.textContent = m.active ? '⇄ OFF' : '⇄ ON';
-        b.addEventListener('click', async () => { try { const x = await zzz4r7_rpc('verso_hybrid_mark', { p_scope: m.scope, p_key: m.key, p_active: !m.active }); if (!x || !x.ok) return say(ZZZ_HYB_REASON[x && x.reason] || ZZZ_HYB_REASON.bad_input); load(); } catch (e) { say('That did not work - try again.'); } });
+        b.addEventListener('click', async () => { try { const x = await zzz4r7_rpc('verso_hybrid_mark', { p_scope: m.scope, p_key: m.key, p_active: !m.active }); if (!x || !x.ok) return say(ZZZ_HYB_REASON[x && x.reason] || ZZZ_HYB_REASON.bad_input); load(); zzz_hyb_part_soon(); } catch (e) { say('That did not work - try again.'); } });
         l.append(tx, b); list.appendChild(l);
       });
       const { data } = await sb.from('verso_hybrid_perms').select('scope,key,mode').neq('mode', 'none');
