@@ -57129,7 +57129,7 @@ function zzz_protect_render(host) {
     if (!p) { st.textContent = 'Off.'; st.style.color = '#c0c0c0'; mk('🛡 PROTECTIVE ON', () => start('protective'), true); mk('◐ SHADOW ON', () => start('shadow')); }
     else { const since = new Date(p.state === 'pending' ? p.active_from : p.created_at).toLocaleString();
       st.textContent = (p.state === 'pending' ? '⏳ starts ' : '● on since ') + since + ' · ' + (p.kind === 'shadow' ? 'SHADOW BACKUP' : 'PROTECTIVE MODE') + ' · by ' + (p.by === 'vi' ? 'VI bot' : p.by); st.style.color = '#e8705f';
-      mk(p.state === 'pending' ? '✕ CANCEL WITH MV' : '⏻ OFF WITH MV', end, true); }
+      mk(p.state === 'pending' ? '✕ CANCEL WITH MV' : '■ OFF WITH MV', end, true); }
     const lb = document.createElement('button'); lb.type = 'button'; lb.className = 'zzz10m5-btn'; lb.textContent = '📜 CHANGES OF THE LAST MODE';
     lb.addEventListener('click', () => { const old = box.querySelector('.zzz-lane-wrap'); if (old) { old.remove(); return; } const w = document.createElement('div'); w.className = 'zzz-lane-wrap'; box.appendChild(w); zzz_lane_render(w); });
     row.appendChild(lb); };
@@ -58816,7 +58816,7 @@ function zzz2rws_queue_sync() {
   zzz2rws_sync_gold();
 })();
 
-const VERSO_BUILD = '2026-11-30 00:10';
+const VERSO_BUILD = '2026-11-30 00:36';
 
 const ZZZ_DEV_AUTO_UPDATE = true;
 let zzzDevAuSig = null, zzzDevAuAt = 0, zzzDevAuBusy = false;
@@ -62559,6 +62559,29 @@ function zzz_vkb_fit_dialogs(panel, y) {
     } catch (e) {} });
   } catch (e) {}
 }
+
+function zzz_vkb_fit_fixed_host(panel, t, y) {
+  if (!t || !t.isConnected) return;
+  const host = zzz_vkb_scroll_host(t); if (!host || host.closest('.zzz-media-confirm')) return;
+  let fixed = false; for (let a = host; a && a !== document.body; a = a.parentElement) { if (getComputedStyle(a).position === 'fixed') { fixed = true; break; } }
+  if (!fixed) return;
+  const hr = host.getBoundingClientRect();
+  const maxH = Math.floor(y - Math.max(0, hr.top) - 6);
+  if (maxH < 80) return;
+  panel._fixHosts = panel._fixHosts || [];
+  if (panel._fixHosts.indexOf(host) < 0) {
+    panel._fixHosts.push(host);
+    const old = host.style.maxHeight;
+    const prev = panel._cleanup; panel._cleanup = () => { try { host.style.maxHeight = old; } catch (e) {} if (prev) prev(); };
+  }
+  if (hr.bottom > y - 6) host.style.maxHeight = maxH + 'px';
+  requestAnimationFrame(() => { try {
+    const tr = t.getBoundingClientRect(), hb = host.getBoundingClientRect();
+    const part = Math.min(tr.height, Math.max(48, hb.bottom - hb.top - 16));
+    if (tr.top + part > hb.bottom - 6) host.scrollTop += Math.ceil(tr.top + part - (hb.bottom - 6));
+    else if (tr.top < hb.top) host.scrollTop -= Math.ceil(hb.top - tr.top + 6);
+  } catch (e) {} });
+}
 function zzz_vkb_unfit_dialogs() {
   document.querySelectorAll('.zzz-media-confirm.is-kb-up').forEach((o) => { o.classList.remove('is-kb-up'); o.style.bottom = ''; o.style.alignItems = ''; o.style.paddingTop = '';
     const box = o.querySelector('.zzz-media-confirm-box'); if (box) { box.style.maxHeight = ''; box.style.overflowY = ''; } });
@@ -62708,6 +62731,7 @@ function zzz_vkb_place(panel) {
   zzz_vkb_move_to(panel, (b.left + b.right - panel.offsetWidth) / 2, y);
   panel._side = 'below';
   zzz_vkb_fit_dialogs(panel, y);
+  try { zzz_vkb_fit_fixed_host(panel, t, y); } catch (e) {}
 
   try { const cw = t && t.closest && t.closest('.zzz1r17b-comm-window.zzz1cn-fullpage'); if (cw && panel._commFit !== t && typeof zzz1cn_fit_comm_window === 'function') { panel._commFit = t; zzz1cn_fit_comm_window(cw); } } catch (e) {}
   const r = (t && t.isConnected) ? t.getBoundingClientRect() : null;
@@ -72113,10 +72137,19 @@ function zzz_login_alert_apply(alertObj) {
     bar.style.cssText = 'position:fixed;top:0;left:0;right:0;z-index:2147483000;background:#b00020;color:#fff;font:600 13px/1.35 system-ui,sans-serif;padding:8px 12px;text-align:center;box-shadow:0 2px 8px rgba(0,0,0,.4);';
     document.body.appendChild(bar);
   }
+
+  const hideKey = 'zzz_login_alert_hidden:' + String(zzz_sessionUsername || '').toLowerCase();
+  try { if (localStorage.getItem(hideKey) === String(alertObj.last_attempt_at || '')) { bar.remove(); return; } } catch (e) {}
   let when = '';
   try { when = new Date(alertObj.last_attempt_at).toLocaleString(); } catch (e) { when = String(alertObj.last_attempt_at || ''); }
   const n = alertObj.attempt_count || 1;
   bar.textContent = `\u26A0 SECURITY: ${n === 1 ? 'someone logged in with your correct password from another device' : n + ' times someone logged in with your correct password from another device'} while you were logged in (last: ${when}). The login was refused. Change your password and log in on MY DEVICE to clear this notice.`;
+  bar.style.paddingRight = '40px';
+  const x = document.createElement('button'); x.type = 'button'; x.textContent = '✕'; x.setAttribute('aria-label', 'Hide this notice on this device');
+  x.title = 'Hide this notice on this device - a newer refused login shows it again';
+  x.style.cssText = 'position:absolute;top:4px;right:6px;width:28px;height:28px;border:1px solid rgba(255,255,255,.6);border-radius:14px;background:rgba(0,0,0,.35);color:#fff;font:700 14px/1 system-ui,sans-serif;cursor:pointer;padding:0';
+  x.addEventListener('click', (e) => { e.stopPropagation(); try { localStorage.setItem(hideKey, String(alertObj.last_attempt_at || '')); } catch (er) {} bar.remove(); });
+  bar.appendChild(x);
 }
 
 let zzz_hbFails = 0;
