@@ -76,6 +76,23 @@ const VERSO_SW_SLOW_MS = 3500;
 async function versoSwNavigate(req) {
   let res = await versoSwTakePrefetch();
   const webP = versoSwWeb();
+
+  if (!res) {
+    try {
+      const cachedFast = (await caches.match('./', { cacheName: VERSO_GOOD_CACHE })) || (await caches.match('./', { cacheName: VERSO_SW_CACHE }));
+      if (cachedFast) {
+        const web = await webP;
+        if (web && web.build) {
+          const cb = versoSwBuildOf(await cachedFast.clone().text());
+          const bad = new Set([].concat(web.bad || [], JSON.parse((await versoSwPref('bad')) || '[]')));
+          const beta = (await versoSwPref('ring')) === 'beta';
+          const stableNow = web.stable && web.stable !== web.build && !(web.stableAfter && Date.now() >= Date.parse(web.stableAfter));
+          const want = beta || !stableNow ? web.build : web.stable;
+          if (cb && cb === want && !bad.has(cb)) return cachedFast;
+        }
+      }
+    } catch (e) {   }
+  }
   if (!res) {
     const netP = fetch(req, { cache: 'no-store' });
     const cachedNow = (await caches.match('./', { cacheName: VERSO_GOOD_CACHE })) || (await caches.match('./', { cacheName: VERSO_SW_CACHE }));
