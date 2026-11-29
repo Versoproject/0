@@ -32069,7 +32069,7 @@ function zzz_verse_section_render(host) {
     r.verses.forEach(v => {
       const row = document.createElement('div'); row.style.cssText = 'display:flex;align-items:center;gap:6px;margin:3px 0';
       const lb = (labels.find(x => String(x.id) === String(v.id)) || {}).label;
-      const t = document.createElement('div'); t.className = 'zzz10m5-txt'; t.style.flex = '1'; t.textContent = 'VERSE #' + v.no + (lb ? ' · „' + lb + '“' : '') + ' · ' + v.words + ' words · since ' + zzz10m6_time(v.created_at); row.appendChild(t);
+      const t = document.createElement('div'); t.className = 'zzz10m5-txt'; t.style.flex = '1'; t.textContent = 'VERSE #' + v.no + (lb ? ' · „' + lb + '“' : '') + ' · ' + v.words + ' words · ' + (v.created_at && Date.parse(v.created_at) > 0 ? 'since ' + zzz10m6_time(v.created_at) : 'kept by Overse');
       const x = document.createElement('button'); x.type = 'button'; x.className = 'zzz-media-btn'; x.textContent = '× REMOVE'; x.title = 'Remove this verse (always a fresh verification; an e-mail is sent).';
       if (r.verses.length <= 1) x.title = 'One verse must stay active - add another verse first, then remove this one.';
       x.addEventListener('click', async () => {
@@ -58658,7 +58658,7 @@ function zzz2rws_queue_sync() {
   zzz2rws_sync_gold();
 })();
 
-const VERSO_BUILD = '2026-11-29 18:28';
+const VERSO_BUILD = '2026-11-29 18:54';
 
 const ZZZ_DEV_AUTO_UPDATE = true;
 let zzzDevAuSig = null, zzzDevAuAt = 0, zzzDevAuBusy = false;
@@ -72363,51 +72363,16 @@ function zzz_overse_dialog(title, text, fields, okLabel) {
     row.append(y, n); b.appendChild(row); o.appendChild(b); document.body.appendChild(o);
   });
 }
-async function zzz_overse_set_verse() {
-  const u = zzz10v1_normalize(zzz_sessionUsername || '');
-  if (!u) { zzz6f2_show_toast('Log in first.', 'warn'); return; }
-  const ph = await zzz_verse_ask({ mode: 'phrase' }, 'Overse · MV PHRASE', 'Overse checks it is you by itself: this device (MY DEVICE) + your MV PHRASE.', null);
-  if (ph == null) return;
-  zzz6f2_show_toast('Checking…');
-  const g = await zzz_overse_post(ZZZ_OVERSE_MV_URL, { action: 'mv_grant', client: 'verso', username: u, dk: (await zzz_dk_sign(u)) || undefined, phrase: ph });
-  if (!g || g.ok !== true || !g.grant) { zzz6f2_show_toast(zzz_overse_why(g), 'warn', 4500); return; }
-  const v = await zzz_overse_dialog('+ Overse VERSE', 'At least 7 words, max. 40, one space after each word - different from your Verso verses. Overse keeps only fingerprints of the single words (its own secret key) and asks 2 random ones at Overse recovery.', [{ id: 'versoOverseVerseInput', label: 'Overse VERSE', hint: 'the whole verse, words with spaces' }, { id: 'versoOverseVerseInput2', label: 'Overse VERSE again', hint: 'the same verse once more', same: 0 }], 'SAVE');
-  if (!v) return;
-  const n = zzz_verse_words(v[0]).length;
-  if (n < 7 || n > 40) { zzz6f2_show_toast('The verse needs 7 to 40 words.', 'warn', 4000); return; }
-  const r = await zzz_overse_post(ZZZ_OVERSE_LOGIN_URL, { action: 'verse_set', grant: g.grant, verse: v[0] });
-  if (r && r.ok) { zzz6f2_show_toast('✓ Overse VERSE saved (' + r.word_count + ' words).', 'ok', 4000); try { zzz_haptic_pulse(30); } catch (e) {} }
-  else zzz6f2_show_toast(zzz_overse_why(r), 'warn', 4500);
-}
-async function zzz_overse_test_verse() {
-  const u = zzz10v1_normalize(zzz_sessionUsername || '');
-  if (!u) { zzz6f2_show_toast('Log in first.', 'warn'); return; }
-  const ch = await zzz_overse_post(ZZZ_OVERSE_LOGIN_URL, { action: 'verse_challenge', purpose: 'check', username: u });
-  if (!ch || ch.ok !== true || !ch.challenge) { zzz6f2_show_toast(zzz_overse_why(ch), 'warn', 4000); return; }
-  let body;
-  if (ch.phrase) {
-    const ph = await zzz_verse_ask({ mode: 'phrase' }, 'Overse · TEST', 'No Overse verse yet - Overse asks your MV PHRASE instead.', null);
-    if (ph == null) return; body = { phrase: ph };
-  } else {
-    const w = await zzz_overse_dialog('Overse · TEST VERSE', 'Practise - nothing changes. Word ' + ch.positions[0] + ' and word ' + ch.positions[1] + ' of your Overse verse.',
-      [{ id: 'versoOverseW1', label: 'WORD ' + ch.positions[0], hint: 'one word' }, { id: 'versoOverseW2', label: 'WORD ' + ch.positions[1], hint: 'one word' }]);
-    if (!w) return; body = { words: w };
-  }
-  const r = await zzz_overse_post(ZZZ_OVERSE_LOGIN_URL, Object.assign({ action: 'verse_answer', challenge: ch.challenge }, body));
-  if (r && r.ok) zzz6f2_show_toast(ch.phrase ? '✓ Right - and no Overse verse yet: set one with + Overse VERSE.' : '✓ Your Overse verse is right.', 'ok', 4000);
-  else zzz6f2_show_toast(zzz_overse_why(r), 'warn', 4000);
-}
 function zzz_overse_mv_render(host) {
   const b = document.createElement('div'); b.className = 'zzz10m5-box'; b.style.marginTop = '10px'; b.style.borderColor = '#c0c0c0'; b.setAttribute('data-5s', 'Overse · MV SETUP');
   const h = document.createElement('h3'); h.textContent = 'Overse · MV SETUP'; h.style.color = '#c0c0c0'; b.appendChild(h);
   try { b.appendChild(zzz_overse_slide()); } catch (e) {}
   const p = (x) => { const d = document.createElement('div'); d.className = 'zzz10m5-txt'; d.textContent = x; b.appendChild(d); return d; };
-  p('Overse (the verification part above Verso) keeps its OWN verse with its own secret key - separate from your Verso verses. It will be your way back at Overse recovery. Setting it works only on MY DEVICE, after Overse checks your MV PHRASE itself.');
+
+  p('Your verse and MV PHRASE are kept by Overse - ONE verse for Verso and Overse (see VERSE VERIFICATION above). Here: the way to Overse recovery + support and the Overse CHAIN CHECK.');
   const row = document.createElement('div'); row.className = 'zzz-media-confirm-row'; row.style.flexWrap = 'wrap';
   const mk = (label, title, fn, big) => { const x = document.createElement('button'); x.type = 'button'; x.className = big ? 'zzz10m5-big' : 'zzz-media-btn'; x.textContent = label; x.title = title;
     if (big) { x.style.borderColor = '#c0c0c0'; x.style.color = '#c0c0c0'; } x.addEventListener('click', fn); row.appendChild(x); return x; };
-  mk('+ Overse VERSE', 'Set your Overse verse (7-40 words). MY DEVICE + MV PHRASE first.', zzz_overse_set_verse, true);
-  mk('TEST Overse VERSE', 'Practise: Overse asks 2 random words - nothing changes.', zzz_overse_test_verse);
   mk('TRY Overse CHAIN CHECK', 'Try the Overse CHAIN CHECK - nothing changes.', async () => { const pass = await zzz_chain_puzzle(1, ZZZ_OVERSE_CHAIN_API); if (pass) zzz6f2_show_toast('✓ Overse CHAIN CHECK closed.', 'ok', 3000); });
   b.appendChild(row);
   host.appendChild(b);
