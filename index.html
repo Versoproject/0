@@ -17682,6 +17682,10 @@ async function zzz14pt_reissue(note, tc) {
 }
 async function zzz14pt_confirm(note, tc) {
   const me = (zzz0r1_get_current_username() || '').trim();
+
+  { const s0 = zzz14pt_step_of(note.entry_key, tc.typeId, tc.chip);
+    if (s0 && s0.step.final) { let tk = null; try { tk = await zzz_verse_ticket('final', 'TASKER · FINAL CONSENT · ' + String(tc.chip).toUpperCase(), 'This step needs your FINAL consent - your MV.'); } catch (e) {}
+      if (!tk) { zzz6f2_show_toast('Step ' + String(tc.chip).toUpperCase() + ' not confirmed - FINAL consent was not given.', 'warn', 3500); return; } } }
   const row = { entry_id: Number(note.entry_key), task_no: Number(note.note_number), type_id: String(tc.typeId).toLowerCase(),
     chip: String(tc.chip).trim().toLowerCase(), note_id: Number(note.id) || null, username: me };
   const { error } = await sb.from(ZZZ14PT_TS_TABLE).insert(row);
@@ -17696,9 +17700,21 @@ async function zzz14pt_confirm(note, tc) {
     zzz6f2_show_toast(`✓ TASKER ${tc.chip} #${note.note_number}.`);
     try { await zzz14pt_notify_taken(note, tc, me); } catch (e) {   }
     if (zzz14pt_task_is_done(note.entry_key, note.note_number, tc.typeId)) await zzz14pt_write_done(note.entry_key, note.note_number, tc.typeId);
+    try { zzz14pt_run_connectors(note, tc); } catch (e) {}
   }
   try { zzz1cn_notif_recount(); } catch (e) {}
   zzz5_6_live_ping('tasksent');
+}
+
+function zzz14pt_run_connectors(note, tc) {
+  const s = zzz14pt_step_of(note.entry_key, tc.typeId, tc.chip); const list = s && s.step.cks || []; if (!list.length) return;
+  const o = document.createElement('div'); o.className = 'zzz-media-confirm'; const b = document.createElement('div'); b.className = 'zzz-media-confirm-box'; o.appendChild(b);
+  const h = document.createElement('div'); h.className = 'zzz-media-confirm-text'; h.textContent = '🔗 ' + String(tc.chip).toUpperCase() + ' #' + note.note_number + ' · connectors of this step'; b.appendChild(h);
+  list.forEach(c => { const it = (typeof ZZZ_SETCAT !== 'undefined' ? ZZZ_SETCAT : []).find(i => String(i.code || i.s) === c); const r = document.createElement('div'); r.className = 'zzz-media-confirm-row';
+    const go = document.createElement('button'); go.type = 'button'; go.className = 'zzz-media-btn'; go.textContent = '▶ ' + c + (it ? ' · ' + it.name : '');
+    go.addEventListener('click', () => { o.remove(); try { const sn = it ? Number(it.s) : Number((String(c).match(/\d+/) || [])[0]); if (sn) zzz_setcat_open(sn); } catch (e) {} }); r.appendChild(go); b.appendChild(r); });
+  const x = document.createElement('div'); x.className = 'zzz-media-confirm-row'; const cx = document.createElement('button'); cx.type = 'button'; cx.className = 'zzz-media-btn'; cx.textContent = '✕ CLOSE'; cx.addEventListener('click', () => o.remove()); x.appendChild(cx); b.appendChild(x);
+  o.addEventListener('click', (e) => { if (e.target === o) o.remove(); }); document.body.appendChild(o);
 }
 
 async function zzz14pt_notify_taken(note, tc, me) {
@@ -18167,6 +18183,45 @@ function zzz14pt_collect_tasks() {
   }).sort((a, b) => a.project.localeCompare(b.project) || (b.t - a.t));
 }
 
+const ZZZ14PT_ACC_LS = 'verso.pt.accept.';
+function zzz14pt_acc_key() { return ZZZ14PT_ACC_LS + zzz10v1_normalize((zzz0r1_get_current_username() || '').trim()); }
+function zzz14pt_acc_state() { try { return JSON.parse(localStorage.getItem(zzz14pt_acc_key()) || '{}') || {}; } catch (e) { return {}; } }
+function zzz14pt_acc_mark(id, v) { const s = zzz14pt_acc_state(); s[String(id)] = { v, at: Date.now() }; Object.keys(s).forEach(k => { if (Date.now() - (s[k].at || 0) > 30 * 864e5) delete s[k]; });
+  try { localStorage.setItem(zzz14pt_acc_key(), JSON.stringify(s)); } catch (e) {} }
+function zzz14pt_my_open(entryKey, typeId) {
+  const me = zzz10v1_normalize((zzz0r1_get_current_username() || '').trim()); const seen = new Set();
+  (zzz1cnNotifNotes || []).forEach(n => { if (String(n.entry_key) !== String(entryKey)) return; const tc = zzz14pt_chip_of(n); if (!tc || String(tc.typeId).toLowerCase() !== String(typeId).toLowerCase()) return;
+    const k = n.note_number; if (seen.has(k)) return;
+    if (zzz10v1_normalize(zzz14pt_taker_of(entryKey, k, typeId)) === me && !zzz14pt_task_is_done(entryKey, k, typeId)) seen.add(k); });
+  return seen.size;
+}
+let zzz14ptAccBusy = false;
+async function zzz14pt_accept_run() {
+  if (zzz14ptAccBusy || !Array.isArray(zzz1cnNotifNotes)) return;
+  if (document.visibilityState !== 'visible') return;
+  const done = zzz14pt_acc_state();
+  for (const n of zzz1cnNotifNotes) {
+    if (done[String(n.id)]) continue;
+    const ti = zzz14pt_task_info(n); if (!ti || !ti.pending || !ti.canMe) continue;
+    const st = zzz14pt_step_of(n.entry_key, ti.typeId, ti.chip); if (!st || !st.type) continue;
+    const first = st.type.steps[0]; if (!first || String(first.chip).trim().toLowerCase() !== String(ti.chip).trim().toLowerCase()) continue;
+    const acc = st.type.accept || { mode: 'hand' }; if (!acc.mode || acc.mode === 'hand') continue;
+    if (acc.mode === 'after' && Date.now() - (Date.parse(n.created_at || '') || Date.now()) < (acc.after_min || 10) * 60000) continue;
+    const label = (st.type.name || ti.typeId) + ' #' + n.note_number;
+    if (acc.max_open && zzz14pt_my_open(n.entry_key, ti.typeId) >= acc.max_open) {
+      zzz14pt_acc_mark(n.id, 'limit'); zzz6f2_show_toast('New ' + label + ' not taken - you already have ' + acc.max_open + ' open (TASK SETUP › at most).', 'warn', 5000); continue; }
+    zzz14ptAccBusy = true;
+    try {
+      let ok = acc.mode !== 'toast';
+      if (!ok) ok = await zzz_verso_confirm('New task ' + label + ' (' + ti.chip + ') - accept it now?', '✓ ACCEPT');
+      zzz14pt_acc_mark(n.id, ok ? 'accepted' : 'refused');
+      if (ok) { await zzz14pt_confirm(n, ti); zzz6f2_show_toast('✓ ' + label + ' accepted ' + (acc.mode === 'auto' ? 'automatically' : acc.mode === 'after' ? 'after ' + acc.after_min + ' min' : '') + '.', 'ok', 3500); }
+      else zzz6f2_show_toast(label + ' refused - it stays for the others.', 'ok', 3000);
+    } catch (e) {} finally { zzz14ptAccBusy = false; }
+    return;
+  }
+}
+
 const ZZZ14PT_AUTO_LS = 'verso.pt.autoopen.';
 function zzz14pt_auto_key() { return ZZZ14PT_AUTO_LS + zzz10v1_normalize((zzz0r1_get_current_username() || '').trim()); }
 function zzz14pt_auto_state() {
@@ -18200,6 +18255,7 @@ function zzz14pt_auto_tick() {
 }
 function zzz14pt_auto_run() {
   if (typeof zzz6f7_isLoggedIn === 'undefined' || !zzz6f7_isLoggedIn) return;
+  try { zzz14pt_accept_run(); } catch (e) {}
   const st = zzz14pt_auto_state();
   const cands = zzz14pt_auto_candidates();
   const ids = cands.map(n => String(n.id));
@@ -58951,7 +59007,7 @@ function zzz2rws_queue_sync() {
   zzz2rws_sync_gold();
 })();
 
-const VERSO_BUILD = '2026-11-30 04:04';
+const VERSO_BUILD = '2026-11-30 04:08';
 
 const ZZZ_DEV_AUTO_UPDATE = true;
 let zzzDevAuSig = null, zzzDevAuAt = 0, zzzDevAuBusy = false;
