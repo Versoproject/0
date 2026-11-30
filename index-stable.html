@@ -22161,7 +22161,36 @@ function zzz6f22_bind_paste_tracking(textarea, fieldLabel, store = null) {
   textarea.addEventListener('paste', (e) => zzz6f22_record_paste_credit(fieldLabel, zzz6f22_detect_paste_source(e), store));
 }
 
-function zzz6f22_open_view_modal(rawCreditsOverride) {
+async function zzz_fack_files(entryId) {
+  const out = []; if (entryId == null || entryId === '' || typeof sb === 'undefined' || !sb) return out;
+  try {
+    const { data, error } = await sb.from('verso_chat_notes').select('note_text, note_tags, username, created_at, note_number').eq('entry_key', String(entryId)).ilike('note_text', '%verso:file=%').order('created_at', { ascending: true }).limit(300);
+    if (error) return out;
+    const seen = {};
+    (data || []).forEach(n => { if (/(^|\s)trash(\s|$)/i.test(String(n.note_tags || ''))) return;
+      const t = String(n.note_text || ''), re = /(?:📎\s*([^\n]*?)\s+)?verso:file=([A-Za-z0-9]{6,32})/g; let m;
+      while ((m = re.exec(t))) { const id = m[2]; if (seen[id]) continue; seen[id] = 1; out.push({ id, name: (m[1] || 'file').trim().slice(0, 80), by: n.username || '', at: n.created_at, no: n.note_number }); } });
+  } catch (e) {}
+  return out;
+}
+async function zzz_fack_paint(host, entryId) {
+  const list = await zzz_fack_files(entryId); if (!list.length || !host.isConnected) return;
+  const h = document.createElement('div'); h.style.cssText = 'font-size:9px;font-weight:700;color:#171717;margin-top:8px;'; h.textContent = 'FILES (from the chat of #' + entryId + ')'; host.appendChild(h);
+  for (const x of list) {
+    let f = null; try { f = await zzz_files_get(x.id); } catch (e) {}
+    const own = !!(f && ['ink', 'cutout', 'board'].indexOf(f.cat) >= 0);
+    const purpose = (zzz_fcard_meta(x.id).label || '').trim();
+    const src = own ? '' : ((f && f.ack && f.ack.src) || x.name);
+    const r = document.createElement('div'); r.className = 'zzz6-f22-credits-chip' + (own ? ' original' : ' manual'); r.style.cssText = 'display:block;margin:3px 0;cursor:pointer;white-space:normal;';
+    r.textContent = (own ? 'ORIGINAL: ' : 'SOURCE: ') + '📎 ' + x.name + (src && src !== x.name ? ' ← ' + src : '') + ' · @' + x.by + (x.no != null ? ' · #' + x.no : '') + (purpose ? ' · ' + purpose : '') + ' · ' + new Date(x.at).toLocaleDateString();
+    r.title = 'Tap: the FILE TAG WINDOW of this file';
+    r.addEventListener('click', async (e) => { e.stopPropagation(); let ff = f; if (!ff) { try { const res = await zzz_sf_meta(x.id); ff = res && res.f; } catch (er) {} }
+      if (ff) zzz_files_tag_window(ff, null, { en: entryId, chat: false }); else zzz6f2_show_toast('This file is not on this device (kept by the one who sent it).', 'info', 3000); });
+    host.appendChild(r);
+  }
+}
+
+function zzz6f22_open_view_modal(rawCreditsOverride, fileEntryId) {
   const rawCredits = (rawCreditsOverride !== undefined) ? rawCreditsOverride : entryData[ZZZ6_F22_ENTRY_ID];
 
   const { box, removeBox } = zzz6f41_create_context_window();
@@ -22175,6 +22204,7 @@ function zzz6f22_open_view_modal(rawCreditsOverride) {
 
   const { el: miniTable, count } = zzz6f22_build_mini_cl_table(rawCredits);
   box.appendChild(miniTable);
+  { const fh = document.createElement('div'); box.appendChild(fh); zzz_fack_paint(fh, fileEntryId); }
 
   if (count === 0) {
     const emptyNote = document.createElement('div');
@@ -26520,7 +26550,7 @@ function zzz4_0_build_entry_row(row) {
             zzz6f29_toggle_el_cell(field, val, row, cellEl);
             return;
           }
-          zzz6f22_open_view_modal(val);
+          zzz6f22_open_view_modal(val, row && row.entry_id);
         });
       } else {
 
@@ -59414,7 +59444,7 @@ function zzz2rws_queue_sync() {
   zzz2rws_sync_gold();
 })();
 
-const VERSO_BUILD = '2026-12-01 00:27';
+const VERSO_BUILD = '2026-12-01 00:33';
 
 const ZZZ_DEV_AUTO_UPDATE = true;
 let zzzDevAuSig = null, zzzDevAuAt = 0, zzzDevAuBusy = false;
@@ -66004,6 +66034,12 @@ async function zzz_files_tag_window(f0, after, ctx) {
       ['EN', (f.shared || []).length ? (f.shared || []).map(n => '#' + n).join(' · ') : (f.board ? '#' + f.board : 'not posted into a record yet')],
       ['ACKNOWLEDGEMENT', own ? '✍ own work · @' + (f.user || me) + ' · ' + dt(f.at) : f.ack ? '↘ foreign file · source: ' + (f.ack.src || f.name) + ' · added by @' + (f.ack.by || f.user || me) + ' · ' + dt(f.ack.at) : f.src === 'dir' ? '↘ foreign file · source: ' + f.dirName + '/' + f.path : '↘ foreign file · source: ' + f.name]];
     info.forEach(([k, v]) => { const r = el('div', null, 'zzz-file-taginfo'); r.appendChild(el('b', k + ' ')); r.appendChild(el('span', v)); box.appendChild(r); });
+
+    { const ens = Array.from(new Set([].concat(f.shared || [], ctx.en ? [ctx.en] : []).map(String))).slice(0, 8);
+      if (ens.length) { const ar = el('div', null, 'zzz-media-confirm-row'); ar.style.flexWrap = 'wrap'; ar.style.justifyContent = 'flex-start'; box.appendChild(ar);
+        ens.forEach(n => btn(ar, 'ACK #' + n, 'ACKNOWLEDGEMENT of record #' + n + ' (its FILES part lists this file)', () => { let raw = '';
+          try { const row = (typeof submittedEntriesFullCache !== 'undefined' && submittedEntriesFullCache[n]) || null; raw = row ? ((zzz_parse_fields_json(row) || {})[ZZZ6_F22_ENTRY_ID] || '') : ''; } catch (e) {}
+          o.remove(); zzz6f22_open_view_modal(raw, n); })); } }
     const tr = el('div', null, 'zzz-media-confirm-row'); tr.style.flexWrap = 'wrap'; tr.style.justifyContent = 'flex-start'; box.appendChild(tr);
     tr.appendChild(el('b', 'TAGS ', 'zzz-file-taglab'));
     (f.tags || []).forEach(t => { const c = btn(tr, '🏷 ' + t + ' ×', 'Remove this tag', async () => { f.tags = (f.tags || []).filter(x => x !== t); await save(); }); c.classList.add('zzz-file-tagc'); });
