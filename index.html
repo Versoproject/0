@@ -7521,6 +7521,10 @@ body{margin:0;color:#fff;font-family:sans-serif;}
   
   .zzz-file-blk.is-unread { border-left: 4px solid #c0392b !important; }   
   .zzz-file-blk.is-read { border-left: 4px solid #16a34a !important; }
+  .zzz-file-tagc { display: inline-block; margin: 2px 4px 0 0; padding: 1px 7px; border: 1px solid #D4AF37; border-radius: 10px; color: #D4AF37; font-size: 11px; cursor: pointer; }
+  .zzz-file-taginfo { font-size: 13px; margin: 3px 0; word-break: break-word; } .zzz-file-taginfo b { color: #D4AF37; font-size: 11px; }
+  .zzz-file-tagin { flex: 1 1 140px; min-width: 120px; padding: 5px 8px; border: 1px dashed #D4AF37; border-radius: 12px; background: #111; color: #fff; }
+  .zzz-file-tagwin { max-height: 86vh; overflow-y: auto; }
   .zzz-file-enf { width: 70px; padding: 4px 6px; border: 1px solid #D4AF37; border-radius: 14px; background: #111; color: #D4AF37; font-size: 13px; }
   .zzz-file-box { max-height: 92vh; overflow: auto; width: min(96vw, 640px); }
   .zzz-file-tabs .zzz-media-btn { font-size: 11px; padding: 3px 7px; }
@@ -59336,7 +59340,7 @@ function zzz2rws_queue_sync() {
   zzz2rws_sync_gold();
 })();
 
-const VERSO_BUILD = '2026-11-30 21:59';
+const VERSO_BUILD = '2026-11-30 22:28';
 
 const ZZZ_DEV_AUTO_UPDATE = true;
 let zzzDevAuSig = null, zzzDevAuAt = 0, zzzDevAuBusy = false;
@@ -65905,6 +65909,39 @@ async function zzz_files_store(id, bytes, thumb) {
   await zzz_files_tx('b', 'readwrite', st => st.put({ body, th, wdev, wuk }, id));
 }
 
+async function zzz_files_tag_window(f0, after) {
+  let f = f0;
+  const save = async () => { try { if (!f.id && f.src === 'dir') f = await zzz_files_link_dir(f); if (f.id && f.src !== 'shared') await zzz_files_put(f); } catch (e) { zzz_user_error('The file could not be saved.', e, '[Zzz4-8:FILE-SPACE]'); } if (after) after(); paint(); };
+  const o = document.createElement('div'); o.className = 'zzz-media-confirm'; o.setAttribute('data-vlabel', 'VERSO › FILES › FILE TAG WINDOW'); o.setAttribute('data-vkind', 'DATA');
+  const box = document.createElement('div'); box.className = 'zzz-media-confirm-box zzz-file-tagwin'; o.appendChild(box); document.body.appendChild(o);
+  const el = (t, txt, cls) => { const x = document.createElement(t); if (txt != null) x.textContent = txt; if (cls) x.className = cls; return x; };
+  const btn = (host, t, tip, fn, on) => { const x = el('button', t, 'zzz-media-btn' + (on ? ' is-on' : '')); x.type = 'button'; if (tip) x.title = tip; x.addEventListener('click', (e) => { e.stopPropagation(); fn(); }); host.appendChild(x); return x; };
+  const me = zzz_files_user(), own = ['ink', 'cutout', 'board'].indexOf(f.cat) >= 0;
+  function paint() {
+    box.innerHTML = '';
+    const h = el('div', null, 'zzz-media-confirm-title'); h.textContent = '🏷 ' + (zzz_files_is_shot(f) ? '📸 ' : '') + f.name; box.appendChild(h);
+    const dt = (t) => { try { return t ? new Date(t).toLocaleString() : '-'; } catch (e) { return '-'; } };
+    const info = [['KIND', String(f.cat || 'other').toUpperCase() + (f.mime ? ' · ' + f.mime : '')], ['SIZE', zzz_files_size(f.size)], ['DATE', dt(f.at)],
+      ['SOURCE', f.src === 'dir' ? '📁 ' + f.dirName + ' › ' + f.path + ' (read in place)' : f.src === 'shared' ? '🔒 file of a chat' : '📱 Verso copy, encrypted'],
+      ['EN', (f.shared || []).length ? (f.shared || []).map(n => '#' + n).join(' · ') : (f.board ? '#' + f.board : 'not posted into a record yet')],
+      ['ACKNOWLEDGEMENT', own ? '✍ own work · @' + (f.user || me) + ' · ' + dt(f.at) : f.ack ? '↘ foreign file · source: ' + (f.ack.src || f.name) + ' · added by @' + (f.ack.by || f.user || me) + ' · ' + dt(f.ack.at) : f.src === 'dir' ? '↘ foreign file · source: ' + f.dirName + '/' + f.path : '↘ foreign file · source: ' + f.name]];
+    info.forEach(([k, v]) => { const r = el('div', null, 'zzz-file-taginfo'); r.appendChild(el('b', k + ' ')); r.appendChild(el('span', v)); box.appendChild(r); });
+    const tr = el('div', null, 'zzz-media-confirm-row'); tr.style.flexWrap = 'wrap'; tr.style.justifyContent = 'flex-start'; box.appendChild(tr);
+    tr.appendChild(el('b', 'TAGS ', 'zzz-file-taglab'));
+    (f.tags || []).forEach(t => { const c = btn(tr, '🏷 ' + t + ' ×', 'Remove this tag', async () => { f.tags = (f.tags || []).filter(x => x !== t); await save(); }); c.classList.add('zzz-file-tagc'); });
+    const ip = el('input'); ip.type = 'text'; ip.placeholder = '+ tag (e.g. a name)'; ip.className = 'zzz-file-tagin'; tr.appendChild(ip);
+    const add = async () => { const v = String(ip.value || '').trim().slice(0, 60); if (!v) return; f.tags = [v].concat((f.tags || []).filter(x => x !== v)); ip.value = ''; await save(); };
+    ip.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); add(); } }); btn(tr, '+ ADD', 'Add the tag (it becomes the last tag shown on the row)', add, true);
+    const r2 = el('div', null, 'zzz-media-confirm-row'); r2.style.flexWrap = 'wrap'; r2.style.justifyContent = 'flex-start'; box.appendChild(r2);
+    btn(r2, f.fav ? '♥ FAV' : '♡ FAV', 'FAVS', async () => { f.fav = !f.fav; await save(); }, !!f.fav);
+    [1, 2, 3, 4, 5].forEach(n => btn(r2, n <= (f.rating || 0) ? '★' : '☆', 'RATING ' + n, async () => { f.rating = f.rating === n ? 0 : n; await save(); }, n <= (f.rating || 0)));
+    btn(r2, '📌 PIN', 'Pinned files stay on top', async () => { f.pin = !f.pin; await save(); }, !!f.pin);
+    const r3 = el('div', null, 'zzz-media-confirm-row'); box.appendChild(r3);
+    btn(r3, '👁 OPEN', 'Look at the file', () => { o.remove(); zzz_files_view(f); });
+    btn(r3, '✕', 'Close (Back)', () => o.remove(), true);
+  }
+  paint();
+}
 async function zzz_files_edit_board(it) {
   try {
     if (it.src === 'device' && it.id) return zzz_ink_open({ photo: it });
@@ -65934,7 +65971,7 @@ async function zzz_files_add(list) {
       if (bytes.byteLength > ZZZ_FILES_MAX) { big++; continue; }
       const id = 'f' + zzz_files_rand(12);
       await zzz_files_store(id, bytes, thumb);
-      const f = { id, user: u, name: String(file.name || 'file').slice(0, 180), mime, cat, size: bytes.byteLength, osize: file.size, hash, w, h, at: Date.now(), src: 'device', fav: false, read: false, shifted: false, trash: false, pls: [] };
+      const f = { ack: { kind: 'added', src: String(file.name || '').slice(0, 180), by: u, at: Date.now() }, id, user: u, name: String(file.name || 'file').slice(0, 180), mime, cat, size: bytes.byteLength, osize: file.size, hash, w, h, at: Date.now(), src: 'device', fav: false, read: false, shifted: false, trash: false, pls: [] };
       await zzz_files_put(f); zzzFiles.cat.unshift(f); out.push(f);
     } catch (e) { zzz_user_error('A file could not be saved into Verso - try again.', e, '[Zzz4-8:FILES-DEVICE]'); }
   }
@@ -66060,7 +66097,7 @@ function zzz_files_open(opts) {
   document.querySelectorAll('.zzz-file-win').forEach(x => x.remove());
   let tab = opts.tab || (function () { try { return localStorage.getItem(zzz_ukey('zzz_files_tab')) || 'ACTUAL'; } catch (e) { return 'ACTUAL'; } })();
   if (!ZZZ_FILES_TABS.some(t => t[0] === tab)) tab = 'ACTUAL';
-  let flt = 'ALL', enF = '';
+  let flt = 'ALL', enF = '', tagF = '', lastTap = { k: '', t: 0 };
   zzzFiles.sel = new Map(); zzzFiles.selV = new Map(); zzzFiles.pick = opts.pick || null; zzzFiles.pl = '';
   const o = document.createElement('div'); o.className = 'zzz-media-confirm zzz-file-win';
   const b = document.createElement('div'); b.className = 'zzz-media-confirm-box zzz-file-box'; b.setAttribute('data-vlabel', 'VERSO › FILES › FILE FEEDER'); b.setAttribute('data-vkind', 'UI');
@@ -66078,6 +66115,8 @@ function zzz_files_open(opts) {
     if (tab === 'PL' && zzzFiles.pl) l = l.filter(f => (f.pls || []).indexOf(zzzFiles.pl) >= 0);
     if (tab !== 'TRASHED') { if (flt === 'UNREAD') l = l.filter(f => !f.read); else if (flt === 'READ') l = l.filter(f => f.read); else if (flt === 'SHIFTED') l = l.filter(f => f.shifted); }
     l.sort((a, c) => (c.at || 0) - (a.at || 0));
+    if (tagF) l = l.filter(f => (f.tags || []).indexOf(tagF) >= 0);
+    l.sort((a, c) => (c.pin ? 1 : 0) - (a.pin ? 1 : 0));
     if (enF) return l.filter(f => (f.shared || []).map(String).indexOf(enF) >= 0 || String(f.board || '') === enF);
     if (zzz_files_dedup()) { const seen = new Set(); l = l.filter(f => { const k = f.hash; if (!k) return true; if (seen.has(k)) return false; seen.add(k); return true; }); }
     return l;
@@ -66096,7 +66135,8 @@ function zzz_files_open(opts) {
 
       btn(rf, zzz_files_dedup() ? '⧉ ONE' : '⧉ ALL COPIES', 'Same file only once (on) / every copy (off)', () => { try { localStorage.setItem('zzz_files_dedup', zzz_files_dedup() ? '0' : '1'); } catch (e) {} paint(); }, zzz_files_dedup() ? 'is-on' : '');
       const en = document.createElement('input'); en.type = 'text'; en.inputMode = 'numeric'; en.className = 'zzz-file-enf'; en.placeholder = '# EN'; en.value = enF || ''; en.title = 'Only files posted into this record (EN)';
-      en.addEventListener('change', () => { enF = String(en.value || '').replace(/\D/g, ''); paint(); }); rf.appendChild(en); }
+      en.addEventListener('change', () => { enF = String(en.value || '').replace(/\D/g, ''); paint(); }); rf.appendChild(en);
+      if (tagF) btn(rf, '🏷 ' + tagF + ' ×', 'Tag filter off', () => { tagF = ''; paint(); }, 'is-on'); }
 
     if (zzzFiles.sel.size || zzzFiles.selV.size) {
       const ps = document.createElement('div'); ps.className = 'zzz-file-strip'; b.appendChild(ps);
@@ -66145,7 +66185,7 @@ function zzz_files_open(opts) {
       list.slice(0, 400).forEach(f => {
         const k = selKey(f), on = zzzFiles.sel.has(k);
         const e = document.createElement('div'); e.className = 'zzz-rs-blk zzz-file-blk' + (on ? ' is-sel' : '') + (f.read ? ' is-read' : ' is-unread');
-        e.setAttribute('data-vf', JSON.stringify({ KIND: String(f.cat || '').toUpperCase(), 'PROJECT NAME': f.name })); e.setAttribute('data-vt', String(f.at || 0));
+        e.setAttribute('data-vf', JSON.stringify({ KIND: String(f.cat || '').toUpperCase(), 'PROJECT NAME': f.name })); e.setAttribute('data-vt', String((f.at || 0) + (f.pin ? 1e13 : 0)));
         e.setAttribute('data-vkind', 'DATA'); e.setAttribute('data-vlabel', 'VERSO › FILES › FILE FEEDER › ' + tab);
         const mk = document.createElement('span'); mk.className = 'zzz-file-mk'; mk.textContent = on ? '☑' : '☐'; e.appendChild(mk);
         const th = document.createElement('span'); th.className = 'zzz-file-th'; th.textContent = ZZZ_FILES_ICON[f.cat] || '📦'; e.appendChild(th);
@@ -66153,11 +66193,17 @@ function zzz_files_open(opts) {
         else if (f.src === 'dir' && f.cat === 'image' && dthumbs++ < 24) zzz_files_dir_thumb(f).then(u => { if (u) { th.textContent = ''; const i = document.createElement('img'); i.src = u; i.alt = ''; th.appendChild(i); } }).catch(() => {});
         const tx = document.createElement('span'); tx.className = 'zzz-file-tx';
         const nm = document.createElement('b'); nm.textContent = (zzz_files_is_shot(f) ? '📸 ' : '') + f.name; tx.appendChild(nm);
-        const me = document.createElement('small'); me.textContent = zzz_files_size(f.size) + ' · ' + (f.src === 'dir' ? '📁 ' + f.dirName : '📱 Verso') + ((f.shared || []).length ? ' · 🔒 in ' + f.shared.length + ' chat' + (f.shared.length > 1 ? 's' : '') : '') + (f.fav ? ' · ♥' : '') + (f.read ? ' · ✓' : '') + (f.shifted ? ' · ⇥' : ''); tx.appendChild(me);
+        const me = document.createElement('small'); me.textContent = zzz_files_size(f.size) + ' · ' + (f.src === 'dir' ? '📁 ' + f.dirName : '📱 Verso') + ((f.shared || []).length ? ' · 🔒 in ' + f.shared.length + ' chat' + (f.shared.length > 1 ? 's' : '') : '') + (f.fav ? ' · ♥' : '') + (f.rating ? ' · ' + '★'.repeat(f.rating) : '') + (f.read ? ' · ✓' : '') + (f.shifted ? ' · ⇥' : ''); tx.appendChild(me);
+        if (f.pin) nm.textContent = '📌 ' + nm.textContent;
+        const lt = (f.tags || [])[0]; if (lt) { const tc = document.createElement('span'); tc.className = 'zzz-file-tagc'; tc.textContent = '🏷 ' + lt + ((f.tags || []).length > 1 ? ' +' + (f.tags.length - 1) : ''); tc.title = 'Every file with this tag';
+          tc.addEventListener('click', (ev) => { ev.stopPropagation(); tagF = lt; paint(); }); tx.appendChild(tc); }
         e.appendChild(tx);
         const ey = document.createElement('button'); ey.type = 'button'; ey.className = 'zzz-media-btn zzz-file-eye'; ey.textContent = '👁'; ey.title = 'Look (READER)';
         ey.addEventListener('click', (ev) => { ev.stopPropagation(); zzz_files_view(f, list); }); e.appendChild(ey);
-        e.addEventListener('click', () => { if (zzzFiles.sel.has(k)) zzzFiles.sel.delete(k); else zzzFiles.sel.set(k, f); paint(); });
+        e.addEventListener('click', () => {
+          const now = Date.now();
+          if (lastTap.k === k && now - lastTap.t < 380) { lastTap = { k: '', t: 0 }; if (zzzFiles.sel.has(k)) zzzFiles.sel.delete(k); else zzzFiles.sel.set(k, f); zzz_files_tag_window(f, paint); paint(); return; }
+          lastTap = { k, t: now }; if (zzzFiles.sel.has(k)) zzzFiles.sel.delete(k); else zzzFiles.sel.set(k, f); paint(); });
         content.appendChild(e);
       });
       if (zzzFiles.dirLocked && zzzFiles.dirLocked.length && zzz_files_mode() !== 'on') { const r = row(content); btn(r, '📁 ALLOW ' + zzzFiles.dirLocked.map(d => d.name).join(', '), 'The browser asks again for the connected folder(s)', async () => { await zzz_dirs_scan(true); paint(); }); }
