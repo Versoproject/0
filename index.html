@@ -320,6 +320,12 @@
   <div class="zzz-boot-foot" id="zzzBootFoot"><i class="zzz-boot-ring"></i><span class="zzz-boot-who" id="zzzBootWho"><b>VERSO</b> · starting</span><button type="button" class="zzz-boot-btn" onclick="zzz_boot_refresh()">⟳ TAP TO REFRESH</button></div>
 </div>
 <script>
+
+(function () { try { const c = JSON.parse(localStorage.getItem('zzz_bn_last') || 'null'); if (!c || !Array.isArray(c.s) || !c.s.length) return;
+  const tot = c.s.reduce((a, x) => a + x[1], 0); if (!tot) return; let at = 0; const parts = c.s.map(x => { const a = at; at += x[1] / tot * 100; return x[0] + ' ' + a.toFixed(1) + '% ' + at.toFixed(1) + '%'; });
+  const ink = document.querySelector('#zzzSplash .zzz-eye-vi .zzz-chain-ink'); if (ink) ink.style.background = 'conic-gradient(' + parts.join(', ') + ')'; } catch (e) {} })();
+</script>
+<script>
 (function () {
 
   var t0 = Date.now(), floor = 0.05, shown = 0, est = 6000, done = false;
@@ -15219,8 +15225,8 @@ async function zzz_final_act(entryId, chip) {
 function zzz_cks_steps_box(key) {
   const id = Number(String(key || '').replace(/\D/g, '')); const box = document.createElement('div'); box.className = 'zzzfin-box zzz-cks-steps';
   box.setAttribute('data-vlabel', 'TASK SETUP › CKS STEPS'); box.setAttribute('data-vkind', 'SETUP');
-  const h = document.createElement('div'); h.style.cssText = 'font-weight:800;color:#c0c0c0;letter-spacing:.04em;margin-bottom:4px'; h.textContent = '🔗 CKS STEPS · what tasks of this record will use'; box.appendChild(h);
-  const t = document.createElement('div'); t.className = 'zzz14pt-note'; t.textContent = 'A step = one CKS SUBCONNECTOR (S = a setting / option, C = a connector, K = your card). Only listed and logged for now - the tasker that runs them comes later.'; box.appendChild(t);
+  const h = document.createElement('div'); h.style.cssText = 'font-weight:800;color:#c0c0c0;letter-spacing:.04em;margin-bottom:4px'; h.textContent = '🔗 CKS · the whole record'; box.appendChild(h);
+  const t = document.createElement('div'); t.className = 'zzz14pt-note'; t.textContent = 'Connectors of the whole record (S = a setting / option, C = a connector, K = your card). Connectors of ONE task step: TASK › STEPS › more… › connectors.'; box.appendChild(t);
   const list = document.createElement('div'); box.appendChild(list);
   const row = document.createElement('div'); row.style.cssText = 'display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin-top:6px'; box.appendChild(row);
   const q = document.createElement('input'); q.type = 'text'; q.className = 'entry-cell'; q.placeholder = 'find: name or S-121 / C-129-K2'; q.setAttribute('autocomplete', 'off'); q.style.cssText = 'flex:1;min-width:160px';
@@ -16579,6 +16585,7 @@ function zzz14pt_norm(cfg) {
 
       final: !!st.final, cks: (Array.isArray(st.cks) ? st.cks : []).map(c => String(c).toUpperCase()).filter(c => /^(C-\d+(-K\d+)?|S-\d+|P-\d+)$/.test(c)).slice(0, 8),
       saved: !!st.saved,
+      play: /^https?:\/\/\S+$/i.test(String(st.play || '').trim()) ? String(st.play).trim().slice(0, 500) : '',
       chip: String(st.chip || '').slice(0, 24), color: /^#[0-9a-f]{6}$/i.test(st.color || '') ? st.color : '#D4AF37',
       prio: zzz1cn_prio_level(st.prio), who: {
         owner: !!(st.who && st.who.owner), delegates: !!(st.who && st.who.delegates),
@@ -17108,6 +17115,8 @@ async function zzz14pt_render(panel, api) {
               const typed = q.value.trim().toUpperCase().match(/^(C-\d+(-K\d+)?|S-\d+|P-\d+)$/); if (typed) { const b = document.createElement('button'); b.type = 'button'; b.className = 'zzz14pt-btn'; b.textContent = '+ ' + typed[0]; b.addEventListener('click', (e) => { e.stopPropagation(); addC(typed[0]); }); sg.appendChild(b); } });
             cw.append(by, q, sg); }
           moreBox.appendChild(cw);
+          { const pw = document.createElement('div'); pw.className = 'zzz14pt-who'; const pl2 = document.createElement('span'); pl2.className = 'zzz14pt-lbl'; pl2.textContent = '▶ plays:'; pw.appendChild(pl2);
+            pw.appendChild(inp(stp.play || '', 'link of a song / video - plays when this step is confirmed', v => { stp.play = v.trim(); })); moreBox.appendChild(pw); }
           const sv = document.createElement('div'); sv.className = 'zzz14pt-who';
           const sb2 = btn(stp.saved ? '✓ PROCESS SAVED · edit' : 'SAVE PROCESS', 'Close this step when it is set (it folds; tap again to edit)', () => { stp.saved = !stp.saved; zzz14ptMoreOpen[mk] = !stp.saved; mark(); paint(); }, stp.saved ? '' : 'is-add');
           sv.appendChild(sb2); moreBox.appendChild(sv); }
@@ -17216,7 +17225,9 @@ function zzz14pt_paint_chiprow(row, entryKey, arm, onArm) {
   const lab = document.createElement('span'); lab.className = 'zzz14pt-rowlab'; lab.textContent = 'TASKS';
   lab.title = 'Project tasks of this record (set in COMM SETUP > PROJECT TASKS). Tap a chip = the next message is that task step.';
   row.appendChild(lab);
-  types.forEach(type => {
+
+  const marks = new Set(types.filter(x => x.accept && x.accept.one_mark && x.tag).map(x => x.tag));
+  types.filter(x => !marks.size || marks.has(x.tag)).forEach(type => {
     type.steps.forEach((step, i) => {
       const b = document.createElement('button'); b.type = 'button';
       const on = !!(arm && arm.type.id === type.id && arm.stepIdx === i);
@@ -17707,7 +17718,10 @@ async function zzz14pt_confirm(note, tc) {
 }
 
 function zzz14pt_run_connectors(note, tc) {
-  const s = zzz14pt_step_of(note.entry_key, tc.typeId, tc.chip); const list = s && s.step.cks || []; if (!list.length) return;
+  const s = zzz14pt_step_of(note.entry_key, tc.typeId, tc.chip);
+
+  if (s && s.step.play) { try { zzz_media_play({ link: s.step.play, name: String(tc.chip).toUpperCase() + ' #' + note.note_number, title: String(tc.chip).toUpperCase() + ' #' + note.note_number }); } catch (e) {} }
+  const list = s && s.step.cks || []; if (!list.length) return;
   const o = document.createElement('div'); o.className = 'zzz-media-confirm'; const b = document.createElement('div'); b.className = 'zzz-media-confirm-box'; o.appendChild(b);
   const h = document.createElement('div'); h.className = 'zzz-media-confirm-text'; h.textContent = '🔗 ' + String(tc.chip).toUpperCase() + ' #' + note.note_number + ' · connectors of this step'; b.appendChild(h);
   list.forEach(c => { const it = (typeof ZZZ_SETCAT !== 'undefined' ? ZZZ_SETCAT : []).find(i => String(i.code || i.s) === c); const r = document.createElement('div'); r.className = 'zzz-media-confirm-row';
@@ -35525,6 +35539,7 @@ function zzz14cs_handle_counts(list) {
   h.classList.toggle('is-anon', !list);
   if (!list) return;
   const c = zzz_bn_counts(list);
+  try { localStorage.setItem('zzz_bn_last', JSON.stringify({ s: ZZZ_BN.map((b, i) => [b.c, c[i]]).filter(x => x[1] > 0), at: Date.now() })); } catch (e) {}
 
   try {
     const ue = new Set(), up = new Set();
@@ -57304,7 +57319,12 @@ function zzz_protect_render(host) {
       st.textContent = (p.state === 'pending' ? '⏳ starts ' : '● on since ') + since + ' · ' + (p.kind === 'shadow' ? 'SHADOW BACKUP' : 'PROTECTIVE MODE') + ' · by ' + (p.by === 'vi' ? 'VI bot' : p.by); st.style.color = '#e8705f';
       mk(p.state === 'pending' ? '✕ CANCEL WITH MV' : '■ OFF WITH MV', end, true); }
     const lb = document.createElement('button'); lb.type = 'button'; lb.className = 'zzz10m5-btn'; lb.textContent = '📜 CHANGES OF THE LAST MODE';
-    lb.addEventListener('click', () => { const old = box.querySelector('.zzz-lane-wrap'); if (old) { old.remove(); return; } const w = document.createElement('div'); w.className = 'zzz-lane-wrap'; box.appendChild(w); zzz_lane_render(w); });
+    lb.addEventListener('click', () => {
+      const o = document.createElement('div'); o.className = 'zzz-media-confirm zzz-lane-win'; const b = document.createElement('div'); b.className = 'zzz-media-confirm-box'; b.style.cssText = 'width:min(760px, 96vw);max-height:88vh;overflow-y:auto';
+      const hd = document.createElement('div'); hd.style.cssText = 'display:flex;align-items:center;gap:8px;position:sticky;top:0;background:inherit;z-index:1';
+      const ti = document.createElement('b'); ti.textContent = '🛡 PROTECTIVE MODE · changes'; ti.style.flex = '1'; const x = document.createElement('button'); x.type = 'button'; x.className = 'zzz-media-x'; x.textContent = '✕'; x.addEventListener('click', () => o.remove());
+      hd.append(ti, x); b.appendChild(hd); const w = document.createElement('div'); w.className = 'zzz-lane-wrap'; b.appendChild(w); o.appendChild(b);
+      o.addEventListener('click', (e) => { if (e.target === o) o.remove(); }); document.body.appendChild(o); zzz_lane_render(w); });
     row.appendChild(lb); };
   host.appendChild(box); zzz_protect_refresh().then(paint);
 }
@@ -57656,7 +57676,7 @@ function open_settings_workspace() {
     try { zzz_mv_layer_render(tabContent); } catch (e) {}
     try { zzz_overse_mv_render(tabContent); } catch (e) {}
     try { zzz_pk_render(tabContent); } catch (e) {}
-    try { zzz_protect_render(tabContent); } catch (e) {}
+
   } else if (zzz10_0ActiveTab === 'settings' && typeof zzz16_render_settings === 'function') {
     zzz16_render_settings(tabContent);
     try {
@@ -59007,7 +59027,7 @@ function zzz2rws_queue_sync() {
   zzz2rws_sync_gold();
 })();
 
-const VERSO_BUILD = '2026-11-30 04:08';
+const VERSO_BUILD = '2026-11-30 04:16';
 
 const ZZZ_DEV_AUTO_UPDATE = true;
 let zzzDevAuSig = null, zzzDevAuAt = 0, zzzDevAuBusy = false;
@@ -60696,6 +60716,8 @@ function zzz_setreorg_restore(host) {
     ['🔑 FORGOT MV PHRASE / VERSE / PASSWORD', 'Account recovery runs in Overse: token + 2 verse words, or token + MV PHRASE, or the Overse authority.', () => { try { zzz_overse_open_page(); } catch (e) {} }],
     ['⏳ PLANNED', 'Restore a whole project / tab from the Overse ARCHIVE, restore one version of a record - with the archive service.', null],
   ], 'RESTORE');
+
+  try { zzz_protect_render(host); } catch (e) {}
   try { zzz_emergency_render(host); } catch (e) {}
 }
 function zzz_setreorg_archive(host) {
