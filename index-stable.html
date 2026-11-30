@@ -50081,10 +50081,26 @@ async function zzz_dev_lane_off(k, label, host) {
   zzz6f2_show_toast(r && r.success ? 'Login key switched off - that device must pass Overse CHAIN CHECK next time.' : 'Not switched off (' + ((r && r.reason) || 'error') + ').', r && r.success ? 'ok' : 'warn', 3500);
   zzz_dev_panel(host);
 }
+
+function zzz_dev_from_file() {
+  const uk = zzz4r7_uk_open(); if (!uk) { zzz6f2_show_toast('Open your KEY LOCK first (SETTINGS › Multi Verification › KEY LOCK) - the file part is locked with your own key.', 'warn', 6000); return; }
+  const inp = document.createElement('input'); inp.type = 'file'; inp.accept = '.overse,application/octet-stream'; inp.style.display = 'none'; document.body.appendChild(inp);
+  inp.addEventListener('change', async () => { const f = inp.files && inp.files[0]; inp.remove(); if (!f) return;
+    let d = null; try { const t = await f.text(); if (t.indexOf('OVERSE CONTAINER v2\n') !== 0) throw 0; const ln = t.slice(20).split('\n'); const lock = (JSON.parse(ln[1] || '{}') || {}).verso;
+      d = JSON.parse(new TextDecoder().decode(await zzz4r7_open_bytes(uk.key, lock.box, lock.aad || 'verso-hybrid-part'))); } catch (e) { d = null; }
+    if (!d) { zzz6f2_show_toast('No Verso part in this file, or it is locked with another key.', 'warn', 5000); return; }
+    const st = d.settings || {}; if (!Object.keys(st).length) { zzz6f2_show_toast('This file has no settings yet (made before 2026-11-30).', 'info', 5000); return; }
+    const row = { name: (d.device || 'the .overse file') + ' · ' + (d.at ? new Date(d.at).toLocaleDateString() : ''), settings: st };
+    if (!(await zzz_verso_confirm(Object.keys(st).length + ' settings in the file (' + row.name + '). ADD MISSING takes only what this device does not have yet (what is set here stays).', 'ADD MISSING'))) return;
+    zzz_dev_restore(row, true); });
+  inp.click();
+}
 async function zzz_dev_panel(host) {
   host.innerHTML = '';
   const rows = await zzz_dev_list(), mine = zzz_dev_keyhash();
   const lane = await zzz_dev_lane_keys(), used = {};
+  { const ib = document.createElement('button'); ib.type = 'button'; ib.className = 'zzz16-btn'; ib.textContent = '📂 SETTINGS FROM .overse'; ib.style.margin = '0 0 8px';
+    ib.title = 'Take the device settings kept in your .overse file (part verso) - also offline; your KEY LOCK must be open'; ib.addEventListener('click', () => zzz_dev_from_file()); host.appendChild(ib); }
   if (!rows.length) { const e0 = document.createElement('div'); e0.textContent = 'No device saved yet - this one is saved within a minute after login.'; host.appendChild(e0); }
   const ic = { phone: '📱', tablet: '📲', pc: '💻', browser: '🌐', wifi: '📶', watch: '⌚', iot: '🔌', headset: '🎧', car: '🚗', other: '⬜' };
   rows.forEach(r => {
@@ -59246,7 +59262,7 @@ function zzz2rws_queue_sync() {
   zzz2rws_sync_gold();
 })();
 
-const VERSO_BUILD = '2026-11-30 15:40';
+const VERSO_BUILD = '2026-11-30 18:35';
 
 const ZZZ_DEV_AUTO_UPDATE = true;
 let zzzDevAuSig = null, zzzDevAuAt = 0, zzzDevAuBusy = false;
@@ -73884,6 +73900,12 @@ async function zzz_hyb_window(id, row) {
 
 const ZZZ_HYB_APP = 441;
 let zzzHybT = null;
+
+setTimeout(function zzzHybDaily() { try {
+  if (!(typeof zzz6f7_isLoggedIn !== 'undefined' && zzz6f7_isLoggedIn) || !zzz14b17_in_app() || !zzz_hyb_my_device() || !zzz4r7_uk_open()) { setTimeout(zzzHybDaily, 60000); return; }
+  const k = 'zzz_hyb_daily:' + zzz10v1_normalize(zzz0r1_get_current_username() || ''), last = Number(localStorage.getItem(k) || 0);
+  if (Date.now() - last > 20 * 3600000) { localStorage.setItem(k, String(Date.now())); zzz_hyb_part_update(false); }
+} catch (e) {} }, 45000);
 function zzz_hyb_part_soon() { clearTimeout(zzzHybT); zzzHybT = setTimeout(() => zzz_hyb_part_update(false), 20000); }
 async function zzz_hyb_part_update(loud) {
   const say = (x, k) => { if (loud) zzz6f2_show_toast(x, k || 'ok', 6000); };
@@ -73899,11 +73921,13 @@ async function zzz_hyb_part_update(loud) {
       const { data: ns } = await sb.from('verso_chat_notes').select('id, entry_key, username, note_text, note_name, note_number, created_at, is_private, note_to').in('entry_key', part.map(String)).order('created_at', { ascending: true }).limit(20000);
       (es || []).forEach((e) => items.push({ id: e.entry_id, mode: mode[e.entry_id] || 'read', e, notes: (ns || []).filter((n) => String(n.entry_key) === String(e.entry_id)) }));
     }
-    const box = await zzz4r7_seal_bytes(uk.key, new TextEncoder().encode(JSON.stringify({ v: 1, at: new Date().toISOString(), items })), 'verso-hybrid-part');
+
+    let settings = {}, dname = ''; try { settings = zzz_dev_snapshot(); dname = localStorage.getItem('zzz_dev_own_name') || ''; } catch (e) {}
+    const box = await zzz4r7_seal_bytes(uk.key, new TextEncoder().encode(JSON.stringify({ v: 2, at: new Date().toISOString(), items, settings, device: dname })), 'verso-hybrid-part');
     const w = await zzz4r7_rpc('verso_hybrid_part_put', { p_box: box, p_uk_id: String(uk.id || ''), p_items: items.length });
     if (!w || !w.ok) return say(w && w.reason === 'bad_box' ? 'The offline copy is too big (4 MB) - mark less.' : 'The offline copy could not be saved.', 'warn');
     let inApp = false; try { inApp = zzz14b17_in_app() && zzz14b17_app_code() >= ZZZ_HYB_APP && zzz_native_cmd('intent://quick/hybridpart'); } catch (e) {}
-    say('✓ Offline copy locked: ' + items.length + ' records' + (inApp ? ' → Downloads/Verso' : ' (the Verso app writes it into Downloads/Verso)') + '.');
+    say('✓ Offline copy locked: ' + items.length + ' records + ' + Object.keys(settings).length + ' settings' + (inApp ? ' → Downloads/Verso' : ' (the Verso app writes it into Downloads/Verso)') + '.');
   } catch (e) { say('The offline copy could not be made - try again.', 'warn'); }
 }
 
