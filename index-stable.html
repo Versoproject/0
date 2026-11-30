@@ -49402,6 +49402,60 @@ async function zzz23tr_remove(l) {
   try { document.dispatchEvent(new CustomEvent('zzz23tr-changed', { detail: { lang: l } })); } catch (e) {}
 }
 
+const ZZZ_VMOD_MAGIC = 'VERSO MODULE v1\n';
+function zzz_vmod_pin(file) { for (const p of Object.keys(ZZZ23TR_PACK.pairs)) for (const f of Object.values(ZZZ23TR_PACK.pairs[p].files)) if (f.file === file) return { f, pair: p }; return null; }
+async function zzz_vmod_export(l) {
+  if (!zzz23tr_has(l) || l === 'en') throw new Error('language not on this device');
+  const files = []; for (const p of zzz23tr_lang_pairs(l)) for (const f of Object.values(ZZZ23TR_PACK.pairs[p].files)) files.push(f);
+  const bufs = []; for (const f of files) bufs.push(await zzz23tr_file(f));
+  const head = { kind: 'translator', id: 'translator-' + l, lang: l, v: (ZZZ23TR_PACK.pairs[zzz23tr_lang_pairs(l)[0]] || {}).v || '1', made: new Date().toISOString(), by: 'VERSO',
+    files: files.map(f => ({ file: f.file, size: f.size, sha256: f.sha256 })) };
+  const blob = new Blob([ZZZ_VMOD_MAGIC + JSON.stringify(head) + '\n'].concat(bufs), { type: 'application/octet-stream' });
+  const u = URL.createObjectURL(blob); const a = document.createElement('a'); a.href = u; a.download = 'verso-translator-' + l + '-' + head.v + '.vmod';
+  document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(u), 60000);
+  zzz6f2_show_toast('📦 Module pack saved: ' + a.download + ' (' + zzz23tr_mb(blob.size) + ') - in Downloads. IMPORT it on another device.', 'ok', 6000);
+}
+async function zzz_vmod_read(file) {
+  const buf = await file.arrayBuffer(); const u8 = new Uint8Array(buf);
+  const magic = new TextDecoder().decode(u8.slice(0, ZZZ_VMOD_MAGIC.length)); if (magic !== ZZZ_VMOD_MAGIC) throw new Error('not a Verso module pack');
+  let nl = -1; for (let i = ZZZ_VMOD_MAGIC.length; i < Math.min(u8.length, 200000); i++) if (u8[i] === 10) { nl = i; break; }
+  if (nl < 0) throw new Error('damaged module pack');
+  const head = JSON.parse(new TextDecoder().decode(u8.slice(ZZZ_VMOD_MAGIC.length, nl)));
+  if (!head || head.kind !== 'translator' || !Array.isArray(head.files) || !head.files.length) throw new Error('this kind of module pack is not in this Verso version');
+  let off = nl + 1; const parts = [];
+  for (const x of head.files) {
+    const pin = zzz_vmod_pin(String(x.file || '')); if (!pin) throw new Error('a part is not known to Verso - refused');
+    if (off + pin.f.size > u8.length) throw new Error('module pack is cut short');
+    const b = buf.slice(off, off + pin.f.size); off += pin.f.size;
+    if (await zzz23tr_sha(b) !== pin.f.sha256) throw new Error('a part does not match Verso\'s checksum - refused');
+    parts.push({ f: pin.f, pair: pin.pair, b });
+  }
+  if (off !== u8.length) throw new Error('module pack has extra data - refused');
+  return { head, parts };
+}
+function zzz_vmod_import(after) {
+  const inp = document.createElement('input'); inp.type = 'file'; inp.multiple = true; inp.accept = '.vmod,application/octet-stream'; inp.style.display = 'none'; document.body.appendChild(inp);
+  inp.addEventListener('change', async () => { const fs = Array.from(inp.files || []); inp.remove(); if (!fs.length) return;
+    const out = [];
+    for (const f of fs) {
+      try {
+        const { head, parts } = await zzz_vmod_read(f);
+        const cache = await caches.open(ZZZ23TR_CACHE);
+        for (const p of parts) await cache.put(ZZZ23TR_BASE + p.f.file, new Response(p.b, { headers: { 'content-type': 'application/octet-stream' } }));
+        const got = new Set(parts.map(p => p.pair)); const langs = [];
+        ZZZ16_LANGS.forEach(x => { const l = x[0]; if (l === 'en' || !zzz23tr_available(l)) return; if (zzz23tr_lang_pairs(l).every(p => got.has(p))) langs.push(l); });
+        if (langs.length) { const pr = zzz23tr_prefs(); pr.langs = Array.from(new Set(zzz23tr_installed().concat(langs))); zzz23tr_save_prefs(pr);
+          try { document.dispatchEvent(new CustomEvent('zzz23tr-changed', { detail: { lang: langs[0] } })); } catch (e) {} }
+        out.push('✓ ' + (langs.length ? langs.map(zzz23tr_name).join(' + ') : head.id) + ' ready (offline)');
+      } catch (e) { out.push('✕ ' + f.name.slice(0, 40) + ': ' + (e && e.message || 'refused')); }
+    }
+    const bad = out.some(x => x[0] === '✕');
+    zzz6f2_show_toast('📦 ' + out.join(' · '), bad ? 'warn' : 'ok', 8000);
+    try { if (after) after(); } catch (e) {}
+  });
+  inp.click();
+}
+
 const ZZZ23TR_WORKER = `
 const ALIGN = { model: 256, lex: 64, vocab: 64, srcvocab: 64, trgvocab: 64 };
 let B = null; const models = {}; let svc = null;
@@ -49776,6 +49830,18 @@ function zzz23tr_settings(row) {
       pBox.appendChild(b);
     });
     if (!pBox.children.length) pBox.textContent = 'Not in this Verso version yet.';
+
+    const mp = document.createElement('div'); mp.style.cssText = 'flex-basis:100%;display:flex;flex-wrap:wrap;gap:6px;margin-top:6px;align-items:center';
+    const mt = document.createElement('span'); mt.textContent = '📦 .vmod:'; mt.style.cssText = 'color:#d4af37;font-size:12px'; mp.appendChild(mt);
+    zzz23tr_installed().forEach(l => { const nm = (ZZZ16_LANGS.find(x => x[0] === l) || [l, l.toUpperCase()])[1];
+      const b = document.createElement('button'); b.type = 'button'; b.className = 'zzz16-btn'; b.textContent = '⇩ ' + nm;
+      b.title = 'Save ' + nm + ' as one module pack file (verso-translator-' + l + '.vmod) - copy it to another device (USB, Bluetooth, local Wi-Fi) and IMPORT it there without internet';
+      b.addEventListener('click', async () => { b.disabled = true; try { await zzz_vmod_export(l); } catch (e) { zzz_user_error('Module pack: that did not work - is the language complete on this device?', e, '[OVERSE:MODULE-PACKS]'); } b.disabled = false; });
+      mp.appendChild(b); });
+    const ib = document.createElement('button'); ib.type = 'button'; ib.className = 'zzz16-btn'; ib.textContent = '📂 IMPORT .vmod';
+    ib.title = 'Add a module pack from a file - Verso checks every part against the checksums inside Verso and refuses anything else';
+    ib.addEventListener('click', () => zzz_vmod_import(paintPacks)); mp.appendChild(ib);
+    pBox.appendChild(mp);
   };
   paintPacks();
   row('TRANSLATOR · languages on this device', 'Each language is downloaded once from Verso\'s copy (checked against the checksum inside Verso) and then works offline. English is built in (every other pair goes through English).', '', pBox);
@@ -59348,7 +59414,7 @@ function zzz2rws_queue_sync() {
   zzz2rws_sync_gold();
 })();
 
-const VERSO_BUILD = '2026-11-30 22:38';
+const VERSO_BUILD = '2026-11-30 22:51';
 
 const ZZZ_DEV_AUTO_UPDATE = true;
 let zzzDevAuSig = null, zzzDevAuAt = 0, zzzDevAuBusy = false;
@@ -74262,7 +74328,7 @@ function zzz_hyb_box(host) {
   };
   add('project', 'PROJECT NUMBER'); add('category', 'PROJECT CATEGORY');
   const upd = document.createElement('button'); upd.type = 'button'; upd.className = 'zzz16-btn'; upd.textContent = '⇩ UPDATE OFFLINE COPY'; upd.style.margin = '6px 0';
-  { const inf = zzz10m5_el('div', 'zzz10m5-txt', 'ℹ Overse-style backup (.overse file / folder) goes only to places in the Overse / Verso catalog - Downloads/Verso and the folders / services listed there - not anywhere else. Other backups (Google, iCloud, WhatsApp …) come later through VERSO TRANSFER.');
+  { const inf = zzz10m5_el('div', 'zzz10m5-txt', 'ℹ Overse-style backup (.overse file / folder) goes only to places in the Overse / Verso catalog - Downloads/Verso and the folders / services listed there - not anywhere else. Other backups (Google, iCloud, WhatsApp …) come later through OVERSE TRANSFER.');
     inf.style.cssText = 'color:#9fb8d8;font-size:12px;margin:4px 0'; box.appendChild(inf); }
   upd.addEventListener('click', () => zzz_hyb_part_update(true)); box.appendChild(upd);
   { const ib = document.createElement('button'); ib.type = 'button'; ib.className = 'zzz16-btn'; ib.textContent = '📂 IMPORT .overse'; ib.style.margin = '6px 6px'; ib.addEventListener('click', () => zzz_overse_import()); box.appendChild(ib); }
