@@ -24,7 +24,15 @@ self.addEventListener('fetch', (e) => {
 
   if (url.pathname.startsWith('/.well-known/') || /\.apk$/i.test(url.pathname)) return;
   if (req.mode === 'navigate') {
-    e.respondWith(versoSwNavigate(req));
+
+    const t0 = Date.now();
+    let way = 'normal';
+    const main = versoSwNavigate(req).then((r) => { versoSwSetPref('navlog', JSON.stringify({ at: t0, ms: Date.now() - t0, way, type: req.cache || '' })); return r; });
+    const guard = new Promise((ok) => setTimeout(async () => {
+      try { const c = (await caches.match('./', { cacheName: VERSO_GOOD_CACHE })) || (await caches.match('./', { cacheName: VERSO_SW_CACHE })); if (c) { way = 'watchdog-cache'; ok(c); return; } } catch (er) {}
+      way = 'watchdog-net'; ok(fetch(req));
+    }, 6000));
+    e.respondWith(Promise.race([main, guard]).then((r) => { if (way.indexOf('watchdog') === 0) versoSwSetPref('navlog', JSON.stringify({ at: t0, ms: Date.now() - t0, way, type: req.cache || '' })); return r; }));
     return;
   }
 
