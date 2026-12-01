@@ -6413,6 +6413,9 @@ body{margin:0;color:#fff;font-family:sans-serif;}
   
   .zzz5-6-privbtn.is-on:not(.is-open-pack) { border-color: #2a9d8f !important; box-shadow: inset 0 0 0 2px #2a9d8f !important; outline: none !important; forced-color-adjust: none; color-scheme: light; }
   .zzz5-6-privbtn.is-on.is-open-pack { border-color: #D4AF37 !important; box-shadow: inset 0 0 0 2px #D4AF37 !important; outline: none !important; forced-color-adjust: none; color-scheme: light; }   
+  .zzz1cn-note-btn.zzz5-6-privbtn.zzz56-sym.is-outside, .zzz1cn-note-btn.zzz5-6-privbtn.is-on.is-outside, .zzz5-6-privbtn.is-outside { border-color: #e53935 !important; box-shadow: inset 0 0 0 2px #e53935, 0 0 6px rgba(229,57,53,.6) !important; }   
+  .zzz56-outside-sw { border-color: #e53935 !important; color: #ffb3b3 !important; }
+  .zzz56-outside-sw.is-sel { background: #5a1414 !important; color: #fff !important; }
   
   .zzz5-6-privwin .zzz5w5cm-close, .zzz14cs-pack-head .zzz-ctx-x { width: 40px !important; height: 40px !important; min-width: 40px !important; border: 2px solid #D4AF37 !important; border-radius: 10px !important; background: #171717 !important; color: #D4AF37 !important; font-size: 24px !important; font-weight: 800 !important; line-height: 1 !important; padding: 0 !important; display: inline-flex !important; align-items: center; justify-content: center; }
   
@@ -39018,6 +39021,7 @@ function zzz56_priv_refresh() {
         : (g ? `Pack "${g.name}" (${g.priv ? 'private' : 'open'}). Tap = off, hold 1-2 s = packs.` : 'Tap the person chips to pick who reads it. Tap = off, hold 1-2 s = packs.'))
       : (sel.length ? `PACKS off - tap = on again for ${sel.join(', ')}. Hold 1-2 s = choose another pack / people.` : 'PACKS off. Hold 1-2 s = choose a pack from MEMBERS or people of this chat.');
   });
+  try { const outN = zzz56_outside(zzz56PrivCtx).length; document.querySelectorAll('.zzz5-6-privbtn').forEach(b => { b.classList.toggle('is-outside', !!outN); if (outN) b.title += ' · ' + outN + ' chosen are OUTSIDE this chat (red) - see the PACKS window'; }); } catch (e) {}
   zzz6x_save_pack_paint();
 
   const selN = sel.map(x => zzz10v1_normalize(x));
@@ -39049,6 +39053,28 @@ function zzz56_pack_name_key(k) { return 'zzz56_pack_name_' + String(k || ''); }
 function zzz56_pack_name(k) { try { return localStorage.getItem(zzz56_pack_name_key(k)) || ''; } catch (e) { return ''; } }
 function zzz56_pack_name_set(k, v) { try { if (v) localStorage.setItem(zzz56_pack_name_key(k), v); else localStorage.removeItem(zzz56_pack_name_key(k)); } catch (e) {} }
 
+function zzz56_outside(ek) {
+  try { ek = String(ek || ''); if (!ek || !zzz56_priv_on(ek)) return [];
+    const me = zzz10v1_normalize(zzz0r1_get_current_username() || '');
+    const sel = zzz56_sel_get(ek).filter(n => zzz10v1_normalize(n) !== me);
+    return sel.filter(n => { const r = zzz56_reach_of(ek, [n]); return r.noConsent.length && !r.blocked.length; }); } catch (e) { return []; }
+}
+function zzz56_outside_on(ek) { try { return localStorage.getItem(zzz_ukey('zzz56_outside_copy_' + ek)) !== '0'; } catch (e) { return true; } }
+function zzz56_outside_set(ek, on) { try { localStorage.setItem(zzz_ukey('zzz56_outside_copy_' + ek), on ? '1' : '0'); } catch (e) {} }
+async function zzz56_outside_copy(ek, text, prio) {
+  const out = zzz56_outside(ek); if (!out.length || !zzz56_outside_on(ek)) return;
+  const norm = (n) => zzz10v1_normalize(n || '');
+  const mine = new Set((typeof zzz5w5cmMyContacts !== 'undefined' && zzz5w5cmMyContacts || []).map(c => norm(c.name)));
+  let viE = null; try { viE = await zzz_vi_entry(true); } catch (e) { viE = null; }
+  const pj = (typeof zzz5w8_project_of === 'function' ? zzz5w8_project_of(String(ek)) : '') || '';
+  const got = [], not = [];
+  for (const n of out) {
+    if (!mine.has(norm(n)) || !viE) { not.push(n); continue; }
+    const saved = await zzz1cn_add(String(viE.entry_id), '↪ PACKS copy · from #' + ek + (pj ? ' ' + pj : '') + '\n' + String(text || ''), false, null, '', false, prio, [n], 'vi', null, null, { noOutsideCopy: true });
+    if (saved && !saved.zzz0ob_pending) got.push(n); else not.push(n);
+  }
+  zzz6f2_show_toast((got.length ? '↪ Separate copy to ' + got.join(', ') + ' (outside this chat, via your VI record).' : '') + (not.length ? ' Not sent to ' + not.join(', ') + ' - not your contact (add them to your contacts) or no VI record.' : ''), not.length ? 'warn' : 'ok', 5200);
+}
 async function zzz56_people_fill(ek) {
   try { ek = String(ek || ''); if (!ek || (zzz56People[ek] || []).length) return false;
     let row = zzz6f29_entry_row_of(ek); if (!row && typeof zzz6f29_fetch_entry_row === 'function') row = await zzz6f29_fetch_entry_row(ek);
@@ -39181,6 +39207,14 @@ function zzz56_priv_open_presets(anchorEl) {
       body.appendChild(mb);
     }
 
+    { const out = zzz56_outside(ctx);
+      if (out.length) { const ol = lab('OUTSIDE THIS CHAT (no COMM SETUP consent here): ' + out.join(', ')); ol.style.color = '#ff6b6b'; body.appendChild(ol);
+        const on = zzz56_outside_on(ctx); const sw = document.createElement('button'); sw.type = 'button';
+        sw.className = 'zzz5w5cm-dir-chip zzz5-6-privchip zzz56-opt zzz56-outside-sw' + (on ? ' is-sel' : '');
+        sw.textContent = (on ? '\u2713 ' : '') + '\u2709 SEPARATE COPY to them (via your VI record, your contacts only)';
+        sw.title = 'On: after your message here each of them gets ONE separate copy - recorded in the server history. Off: they get nothing.';
+        sw.addEventListener('click', (e) => { e.stopPropagation(); zzz56_outside_set(ctx, !on); zzz56_priv_refresh(); paint(); });
+        body.appendChild(sw); } }
     body.appendChild(lab('MODE'));
     win.classList.toggle('zzz56-mode-priv', zzz56_pack_priv(ctx)); win.classList.toggle('zzz56-mode-chat', !zzz56_pack_priv(ctx));
     const pv = zzz56_pack_priv(ctx);
@@ -45879,6 +45913,7 @@ async function zzz1cn_add(entryKey, text, isPrivate, subOf, noteName, isSaved, i
       zzz1cn_note_badges_refresh();
       zzz1cn_notif_refresh();
       zzz5_6_live_ping('note');
+      try { if (!(opts && (opts.allChat || opts.noOutsideCopy)) && !isSaved) zzz56_outside_copy(entryKey, clean, isPriority); } catch (e) {}
       return data;
     } catch (e) {
 
@@ -60285,7 +60320,7 @@ function zzz2rws_queue_sync() {
   zzz2rws_sync_gold();
 })();
 
-const VERSO_BUILD = '2026-12-02 00:04';
+const VERSO_BUILD = '2026-12-02 00:14';
 
 const ZZZ_DEV_AUTO_UPDATE = true;
 let zzzDevAuSig = null, zzzDevAuAt = 0, zzzDevAuBusy = false;
@@ -74385,7 +74420,7 @@ async function zzz_sec_watch() {
       if (String(at) !== seen) { try { localStorage.setItem(zzz_ukey('zzz_sec_seen'), String(at)); } catch (e) {}
         const when = at ? new Date(at).toLocaleString('sk-SK', { day: 'numeric', month: 'numeric', hour: '2-digit', minute: '2-digit' }) : '';
         const n = Number(st.refused_logins) || Number(st.wrong_password) || 1;
-        zzz6f2_show_toast('🔴 SECURITY: ' + (st.refused_logins ? 'a login with your CORRECT password was refused (your account was open on another device)' : 'a wrong password was typed for your account') + (when ? ' · ' + when : '') + (n > 1 ? ' · ' + n + '×' : '') + '. Not you? Change your password. You? Log in once on MY DEVICE with KEEP SIGNED IN - the mark goes.', 'warn', 9000); } }
+        zzz6f2_show_toast('🔴 SECURITY: ' + (st.refused_logins ? 'a login with your CORRECT password was refused (your account was open on another device)' : 'a wrong password was typed for your account') + (when ? ' · ' + when : '') + (n > 1 ? ' · ' + n + '×' : '') + '. Not you? Change your password. You? Log out and log in once as MY DEVICE - the mark goes.', 'warn', 9000); } }
     zzzSecState = { red, overseDown: down, info: st };
     zzz_wl_paint();
   } catch (e) {}
