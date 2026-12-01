@@ -59901,7 +59901,7 @@ function zzz2rws_queue_sync() {
   zzz2rws_sync_gold();
 })();
 
-const VERSO_BUILD = '2026-12-01 03:47';
+const VERSO_BUILD = '2026-12-01 03:55';
 
 const ZZZ_DEV_AUTO_UPDATE = true;
 let zzzDevAuSig = null, zzzDevAuAt = 0, zzzDevAuBusy = false;
@@ -74880,6 +74880,55 @@ async function zzz_overse_sys_parts(uk) {
   return { records: recs.length, basic: Object.keys(basic).length, sensitive: Object.keys(sens).length, connectors: conn.length };
 }
 
+const ZZZ_FILES_PART_MAX = 100 * 1048576;
+function zzz_box64(b) { return b ? { iv: zzz4r7_b64(new Uint8Array(b.iv)), ct: zzz4r7_b64(new Uint8Array(b.ct)) } : null; }
+function zzz_box_un64(b) { return b ? { iv: zzz4r7_unb64(b.iv), ct: zzz4r7_unb64(b.ct).buffer } : null; }
+async function zzz_overse_files_part() {
+  if (!zzz_hyb_my_device()) return zzz6f2_show_toast('Only MY DEVICE keeps files.', 'warn');
+  const uk = zzz4r7_uk_open(); if (!uk) return zzz6f2_show_toast('Open your KEY LOCK first (MV PHRASE) - the files stay locked with your own key.', 'warn', 5000);
+  let r = null; try { r = await zzz4r7_rpc('verso_hybrid_list'); } catch (e) {} if (!r || !r.ok) return zzz6f2_show_toast('Log in first.', 'warn');
+  const from = {}; (r.entries || []).forEach(e => { from[Number(e.id)] = e.days ? Date.now() - Number(e.days) * 86400000 : 0; });
+  const cat = await zzz_files_load();
+  const pick = cat.filter(f => f.src === 'device' && !f.trash && (f.shared || []).some(n => Number(n) in from && (f.at || 0) >= from[Number(n)])).sort((a, b) => (b.at || 0) - (a.at || 0));
+  if (!pick.length) return zzz6f2_show_toast('No files in your ⇄ HYBRID records (within their IMPORT RANGE) on this device.', 'warn', 5000);
+  const dk = await zzz_files_devkey(); const items = []; let size = 0, cut = 0;
+  for (const f of pick) {
+    if (size + (f.size || 0) > ZZZ_FILES_PART_MAX) { cut++; continue; }
+    const rec = await zzz_files_tx('b', 'readonly', st => st.get(f.id)); if (!rec || !rec.body) continue;
+    let wuk = rec.wuk && rec.wuk.kid === uk.id ? rec.wuk : null;
+    if (!wuk) { const ck = await zzz4r7_unwrap(rec.wdev, dk, true); wuk = Object.assign({ kid: uk.id }, await zzz4r7_wrap(ck, uk.key)); }
+    const m = {}; ['id', 'name', 'mime', 'cat', 'size', 'osize', 'hash', 'w', 'h', 'at', 'shared', 'ack', 'fav', 'tags', 'rating', 'pin', 'board'].forEach(k => { if (f[k] !== undefined) m[k] = f[k]; });
+    items.push({ m, body: zzz_box64(rec.body), th: zzz_box64(rec.th), wuk }); size += f.size || 0;
+  }
+  const me = zzz10v1_normalize(zzz0r1_get_current_username() || ''); const at = new Date().toISOString();
+  const txt = 'OVERSE CONTAINER v2\n' + JSON.stringify({ kind: 'overse-files', user: me, at, count: items.length, size }) + '\n' + JSON.stringify({ files: { kid: uk.id, at, items } });
+  const u = URL.createObjectURL(new Blob([txt], { type: 'application/octet-stream' })); const a = document.createElement('a'); a.href = u; a.download = me + '-files.overse';
+  document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(u), 60000);
+  zzz6f2_show_toast('📎 FILES PART saved: ' + items.length + ' file(s), ' + zzz_files_size(size) + ' (still encrypted) → ' + a.download + (cut ? ' · ' + cut + ' older file(s) left out (over 100 MB)' : '') + '.', 'ok', 7000);
+}
+async function zzz_overse_files_import(part, uk) {
+  if (!part || !Array.isArray(part.items)) return 'files: nothing inside';
+  if (!uk) return 'files: KEY LOCK closed';
+  if (part.kid && part.kid !== uk.id) return 'files: locked with another KEY LOCK key';
+  if (typeof zzz4r7_my_device === 'function' && !zzz4r7_my_device()) return 'files: only on MY DEVICE';
+  const cat = await zzz_files_load(); const have = new Set(cat.filter(f => f.src === 'device').map(f => f.hash)); const dk = await zzz_files_devkey(); const u = zzz_files_user();
+  let add = 0, skip = 0, bad = 0;
+  for (const it of part.items) {
+    try { if (!it || !it.m || !it.m.hash || have.has(it.m.hash)) { skip++; continue; }
+      const ck = await zzz4r7_unwrap(it.wuk, uk.key, true);
+      const id = String(it.m.id || '');
+      if (!/^f[a-z0-9]{6,40}$/i.test(id) || cat.some(f => f.id === id)) { bad++; continue; }
+      const body = zzz_box_un64(it.body), th = zzz_box_un64(it.th), wdev = await zzz4r7_wrap(ck, dk);
+      await zzz_files_tx('b', 'readwrite', st => st.put({ body, th, wdev, wuk: it.wuk }, id));
+      const f = Object.assign({ src: 'device', read: false, shifted: false, trash: false, pls: [], fav: false }, it.m, { id, user: u });
+      f.ack = Object.assign({}, it.m.ack || {}, { imported: Date.now() });
+      await zzz_files_put(f); have.add(f.hash); add++;
+    } catch (e) { bad++; }
+  }
+  try { zzzFiles.cat = null; } catch (e) {}
+  return 'files: ' + add + ' added' + (skip ? ' · ' + skip + ' already here' : '') + (bad ? ' · ' + bad + ' could not be opened' : '');
+}
+
 function zzz_overse_import() {
   const inp = document.createElement('input'); inp.type = 'file'; inp.multiple = true; inp.accept = '.overse,application/octet-stream'; inp.style.display = 'none'; document.body.appendChild(inp);
   inp.addEventListener('change', async () => { const fs = Array.from(inp.files || []); inp.remove(); if (!fs.length) return;
@@ -74894,7 +74943,7 @@ function zzz_overse_import() {
     const x = document.createElement('button'); x.type = 'button'; x.className = 'zzz-media-btn'; x.textContent = '✕'; x.style.cssText = 'float:right'; x.addEventListener('click', () => o.remove()); b.appendChild(x);
     const t = document.createElement('div'); t.className = 'zzzfin-mv-title'; t.textContent = '📂 IMPORT .overse' + (manifest ? ' · ' + (manifest.user || '') + ' · ' + new Date(manifest.at).toLocaleString() : ''); b.appendChild(t);
     const s = document.createElement('div'); s.className = 'zzz-media-diss-s'; s.textContent = 'Import only ADDS what is missing here - nothing is replaced. Parts locked with your KEY LOCK key open only when it is open on this device. Overse-style backup works only with places in the Overse / Verso catalog.'; b.appendChild(s);
-    const lab = { verso: '⇄ verso · HYBRID records + this device\'s settings', system: '⚙ system · PROJECT NUMBER 0 + BASIC settings', secure: '🔒 secure · SENSITIVE settings + OFFLINE-NEEDED connectors', shadow: '🕶 shadow · the 🕶 connectors (MV PHRASE)', overse: 'Overse · MY VAULT (opens on the Overse page)' };
+    const lab = { files: '📎 files · files of your HYBRID records (stay encrypted)', verso: '⇄ verso · HYBRID records + this device\'s settings', system: '⚙ system · PROJECT NUMBER 0 + BASIC settings', secure: '🔒 secure · SENSITIVE settings + OFFLINE-NEEDED connectors', shadow: '🕶 shadow · the 🕶 connectors (MV PHRASE)', overse: 'Overse · MY VAULT (opens on the Overse page)' };
     const ticks = {}; names.forEach(n => { const r = document.createElement('label'); r.style.cssText = 'display:flex;gap:8px;align-items:center;border-top:1px solid #2a2a2a;padding:6px 0';
       const cb = document.createElement('input'); cb.type = 'checkbox'; cb.checked = n !== 'overse'; cb.disabled = n === 'overse'; ticks[n] = cb;
       const tx = document.createElement('span'); const mf = manifest && manifest.files && manifest.files[n]; tx.textContent = (lab[n] || n) + (mf ? ' · ' + Math.round(mf.size / 1024) + ' kB · ' + new Date(mf.at).toLocaleDateString() : ''); r.append(cb, tx); b.appendChild(r); });
@@ -74910,6 +74959,7 @@ function zzz_overse_import() {
         if (n === 'secure' && (d.connectors || []).length) { try { const cs = await zzz_vault_load('connectors'); if (cs.ok) { const data = Object.assign({ v: 2, conn: [], codes: [] }, cs.data || {}); const have = new Set(data.conn.map(c => c.id));
             const add = d.connectors.filter(c => !have.has(c.id)); add.forEach(c => data.conn.push(c)); if (add.length) await zzz_vault_save('connectors', data); out.push('secure: ' + add.length + ' connector(s) added'); } } catch (e) { out.push('secure: connectors not added'); } } }
       if (ticks.shadow && ticks.shadow.checked && locks.shadow) { out.push('shadow: open it with 📂 OPEN SHADOW FILE'); }
+      if (ticks.files && ticks.files.checked && locks.files) { try { out.push(await zzz_overse_files_import(locks.files, uk)); } catch (e) { out.push('files: could not be read'); } }
       msg.textContent = out.join(' · ') || 'Nothing imported.'; msg.style.color = '#7fcf83';
       if (Object.keys(st).length) { setTimeout(() => zzz_dev_restore({ name: 'the .overse import', settings: st }, true), 600); } });
     o.appendChild(b); o.addEventListener('click', (e) => { if (e.target === o) o.remove(); }); document.body.appendChild(o); });
@@ -75083,6 +75133,9 @@ function zzz_hyb_box(host) {
     inf.style.cssText = 'color:#9fb8d8;font-size:12px;margin:4px 0'; box.appendChild(inf); }
   upd.addEventListener('click', () => zzz_hyb_part_update(true)); box.appendChild(upd);
   { const ib = document.createElement('button'); ib.type = 'button'; ib.className = 'zzz16-btn'; ib.textContent = '📂 IMPORT .overse'; ib.style.margin = '6px 6px'; ib.addEventListener('click', () => zzz_overse_import()); box.appendChild(ib); }
+  { const fb = document.createElement('button'); fb.type = 'button'; fb.className = 'zzz16-btn'; fb.textContent = '📎 ⇩ FILES PART'; fb.style.margin = '6px 6px';
+    fb.title = 'Files posted into your ⇄ HYBRID records (within each IMPORT RANGE) as one encrypted <you>-files.overse - IMPORT it on another MY DEVICE with the same KEY LOCK';
+    fb.addEventListener('click', async () => { fb.disabled = true; try { await zzz_overse_files_part(); } catch (e) { zzz_user_error('The FILES PART could not be made - try again.', e, '[OVERSE:FOLDER]'); } fb.disabled = false; }); box.appendChild(fb); }
   const perms = zzz10m5_el('div', 'zzz10m5-txt', ''); box.appendChild(perms);
   async function load() {
     list.textContent = '';
