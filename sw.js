@@ -80,10 +80,12 @@ async function versoSwTakePrefetch() {
   } catch (e) { return null; }
 }
 
-const VERSO_SW_SLOW_MS = 3500;
+const VERSO_SW_SLOW_MS = 1500;
 async function versoSwNavigate(req) {
   let res = await versoSwTakePrefetch();
-  const webP = versoSwWeb();
+  const webP0 = versoSwWeb();
+
+  const webP = Promise.race([webP0, new Promise((ok) => setTimeout(() => ok(null), 1200))]);
 
   if (!res) {
     try {
@@ -184,20 +186,20 @@ async function versoSwShow(d) {
     const k = String(d.entry || '') + '|' + String(d.body || '').replace(/^\u{1F512}\s*/u, '').trim(), now = Date.now();
     self.versoSwRecent = self.versoSwRecent || {};
     Object.keys(self.versoSwRecent).forEach(x => { if (now - self.versoSwRecent[x] > 90000) delete self.versoSwRecent[x]; });
-    if (k.length > 1 && self.versoSwRecent[k]) return;
+    if (k.length > 1 && self.versoSwRecent[k]) return 'dup-90s';
     self.versoSwRecent[k] = now;
   } catch (e) {}
   const tier = d.prio === 'urgent' ? 'u' : (d.prio === 'attention' ? 'a' : 'o');
   const disp = await versoSwDisplay();
   const lvl = disp.native ? 'full' : (disp[tier] || 'full');
-  if (lvl === 'off') return;
+  if (lvl === 'off') return 'display-off';
   let prev = null;
   try { const ns = await self.registration.getNotifications({ tag: VERSO_SUMMARY_TAG }); prev = ns.length ? ns[ns.length - 1].data : null; } catch (e) {}
   const c = { u: 0, a: 0, o: 0, last: {}, w: {} };
   if (prev && prev.c) { c.u = prev.c.u || 0; c.a = prev.c.a || 0; c.o = prev.c.o || 0; c.last = prev.c.last || {}; c.w = prev.c.w || {}; }
 
   if (d.watch && d.watch !== 'mute' && d.entry) {
-    if (c.w[d.entry]) return;
+    if (c.w[d.entry]) return 'discuss-once';
     c.w[d.entry] = 1;
   }
   c[tier] += 1;
@@ -245,8 +247,11 @@ self.addEventListener('push', (e) => {
     const visible = wins.some((w) => w.visibilityState === 'visible');
     wins.forEach((w) => w.postMessage({ type: 'verso-push', data: d }));
 
+    const note = { at: Date.now(), e: String(d.entry || ''), p: String(d.prio || ''), vis: visible ? 1 : 0, wins: wins.length, w: d.watch ? 1 : 0 };
+    if (visible) note.r = 'page-open';
+    else { try { note.r = (await versoSwShow(d)) || 'shown'; } catch (er) { note.r = 'error ' + String(er && er.message || er).slice(0, 60); } }
+    try { const old = JSON.parse((await versoSwPref('pushlog')) || '[]'); old.push(note); await versoSwSetPref('pushlog', JSON.stringify(old.slice(-20))); } catch (er) {}
     if (visible) return;
-    await versoSwShow(d);
   })());
 });
 
