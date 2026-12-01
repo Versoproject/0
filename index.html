@@ -17406,9 +17406,25 @@ async function zzz14pt_notif_sync() {
 }
 function zzz14pt_ts_of(entryId, taskNo, typeId, chip) {
   const id = Number(String(entryId || '').replace(/\D/g, ''));
-  return (zzz14ptTs[id] || []).find(r => Number(r.task_no) === Number(taskNo) && String(r.type_id).toLowerCase() === String(typeId).toLowerCase()
-    && String(r.chip).toLowerCase() === String(chip).toLowerCase()) || null;
+  const same = r => Number(r.task_no) === Number(taskNo) && String(r.type_id).toLowerCase() === String(typeId).toLowerCase() && String(r.chip).toLowerCase() === String(chip).toLowerCase();
+  const live = (zzz14ptTs[id] || []).find(same); if (live) return live;
+
+  try { const ob = zzz0ob_list('tasksent').find(it => it.payload && Number(it.payload.entry_id) === id && same(it.payload));
+    if (ob) return Object.assign({}, ob.payload, { created_at: ob.payload.offline_at || ob.created_at, offline: true }); } catch (e) {}
+  return null;
 }
+
+function zzz14pt_offline() { try { return navigator.onLine === false; } catch (e) { return false; } }
+function zzz14pt_net_err(e) { return /failed to fetch|networkerror|load failed|network request failed|fetch failed/i.test(String((e && (e.message || e.details)) || e || '')); }
+function zzz14pt_confirm_offline(row, note, tc) {
+  const payload = Object.assign({}, row, { offline_at: new Date().toISOString() });
+  zzz0ob_enqueue('tasksent', payload, { note: { entry_key: note.entry_key, note_number: note.note_number, id: note.id }, chip: tc.chip, typeId: tc.typeId, typeName: tc.typeName || '' });
+  zzz_haptic_pulse(30);
+  zzz6f2_show_toast('⇄ ' + tc.chip + ' #' + note.note_number + ' confirmed OFFLINE - Verso sends it when you are online.', 'ok', 4500);
+  try { document.dispatchEvent(new CustomEvent('zzz14pt-offline', { detail: { entry: note.entry_key } })); } catch (e) {}
+  return true;
+}
+
 function zzz14pt_step_of(entryId, typeId, chip) {
   const c = zzz14ptCache[Number(String(entryId || '').replace(/\D/g, ''))];
   const type = c && c.cfg && c.cfg.types.find(t => String(t.id).toLowerCase() === String(typeId).toLowerCase());
@@ -17605,7 +17621,7 @@ function zzz14pt_note_ts_ui(wrap, note, tc, onChanged, chipEl) {
   if (done) {
     box.innerHTML = '';
     const ok = document.createElement('span'); ok.className = 'zzz14pt-tsok';
-    ok.textContent = `✓ ${tc.chip} · ${done.username} · ${zzz5w8_fmt_time(Date.parse(done.created_at || '') || Date.now())}`;
+    ok.textContent = `✓ ${tc.chip} · ${done.username} · ${zzz5w8_fmt_time(Date.parse(done.created_at || '') || Date.now())}` + (done.offline ? ' · ⇄ HYBRID OFF - waits for online' : '');
     box.appendChild(ok);
 
     const nx = st.type.steps[tc.stepIdx + 1];
@@ -17738,11 +17754,17 @@ async function zzz14pt_confirm(note, tc) {
   const me = (zzz0r1_get_current_username() || '').trim();
 
   { const s0 = zzz14pt_step_of(note.entry_key, tc.typeId, tc.chip);
+    if (s0 && s0.step.final && zzz14pt_offline()) { zzz6f2_show_toast('Step ' + String(tc.chip).toUpperCase() + ' needs FINAL consent - that waits until you are online.', 'warn', 4500); return; } }
+
+  { const s0 = zzz14pt_step_of(note.entry_key, tc.typeId, tc.chip);
     if (s0 && s0.step.final) { let tk = null; try { tk = await zzz_verse_ticket('final', 'TASKER · FINAL CONSENT · ' + String(tc.chip).toUpperCase(), 'This step needs your FINAL consent - your MV.'); } catch (e) {}
       if (!tk) { zzz6f2_show_toast('Step ' + String(tc.chip).toUpperCase() + ' not confirmed - FINAL consent was not given.', 'warn', 3500); return; } } }
   const row = { entry_id: Number(note.entry_key), task_no: Number(note.note_number), type_id: String(tc.typeId).toLowerCase(),
     chip: String(tc.chip).trim().toLowerCase(), note_id: Number(note.id) || null, username: me };
+
+  if (zzz14pt_offline()) return zzz14pt_confirm_offline(row, note, tc);
   const { error } = await sb.from(ZZZ14PT_TS_TABLE).insert(row);
+  if (error && zzz14pt_net_err(error)) return zzz14pt_confirm_offline(row, note, tc);
   await zzz14pt_ts_load(note.entry_key);
   if (error) {
     const dup = String(error.code) === '23505' || /duplicate/i.test(error.message || '');
@@ -44708,6 +44730,22 @@ async function zzz0ob_flush(reason) {
 
 window.addEventListener('online', () => { zzz0ob_flush('online'); });
 
+zzz0ob_register('tasksent', async (payload, item) => {
+  const { error } = await sb.from(ZZZ14PT_TS_TABLE).insert(payload);
+  if (error && zzz14pt_net_err(error)) throw error;
+  const m = item.meta || {}; const lab = (m.chip || payload.chip) + ' #' + payload.task_no;
+  await zzz14pt_ts_load(payload.entry_id);
+  if (error) {
+    const dup = String(error.code) === '23505' || /duplicate/i.test(error.message || '');
+    const by = zzz14pt_ts_of(payload.entry_id, payload.task_no, payload.type_id, payload.chip);
+    zzz6f2_show_toast(dup ? '⇄ ' + lab + ' (offline) - already confirmed online' + (by ? ' by ' + by.username : '') + '.' : '⇄ ' + lab + ' (offline) was NOT accepted online - you are not set for this step any more.', 'warn', 7000);
+    return;
+  }
+  try { if (m.note) { const tc = { chip: payload.chip, typeId: payload.type_id, typeName: m.typeName || '' }; await zzz14pt_notify_taken(m.note, tc, payload.username);
+      if (zzz14pt_task_is_done(payload.entry_id, payload.task_no, payload.type_id)) await zzz14pt_write_done(payload.entry_id, payload.task_no, payload.type_id);
+      try { zzz14pt_run_connectors(m.note, tc); } catch (e) {} } } catch (e) {}
+});
+
 const ZZZ1CN_TABLE = 'verso_chat_notes';
 let zzz1cnTableAvailable = null;
 function zzz1cn_local_key(entryKey) { return 'zzz1cn:' + entryKey; }
@@ -59460,7 +59498,7 @@ function zzz2rws_queue_sync() {
   zzz2rws_sync_gold();
 })();
 
-const VERSO_BUILD = '2026-12-01 02:04';
+const VERSO_BUILD = '2026-12-01 03:09';
 
 const ZZZ_DEV_AUTO_UPDATE = true;
 let zzzDevAuSig = null, zzzDevAuAt = 0, zzzDevAuBusy = false;
