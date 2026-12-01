@@ -7525,6 +7525,7 @@ body{margin:0;color:#fff;font-family:sans-serif;}
   .zzz-file-taginfo { font-size: 13px; margin: 3px 0; word-break: break-word; } .zzz-file-taginfo b { color: #D4AF37; font-size: 11px; }
   .zzz-file-tagin { flex: 1 1 140px; min-width: 120px; padding: 5px 8px; border: 1px dashed #D4AF37; border-radius: 12px; background: #111; color: #fff; }
   .zzz-file-tagwin { max-height: 86vh; overflow-y: auto; }
+  .zzz-pic-box { width: min(98vw, 960px); max-height: 96dvh; overflow-y: auto; } .zzz-pic-cv { display: block; margin: 6px auto; max-width: 100%; border-radius: 6px; } .zzz-pic-sl { display: inline-flex; align-items: center; gap: 6px; color: #D4AF37; margin: 0 10px 0 0; } .zzz-pic-sl input { width: 130px; }
   .zzz-file-enf { width: 70px; padding: 4px 6px; border: 1px solid #D4AF37; border-radius: 14px; background: #111; color: #D4AF37; font-size: 13px; }
   .zzz-file-box { max-height: 92vh; overflow: auto; width: min(96vw, 640px); }
   .zzz-file-win.is-max { padding: 0 !important; } .zzz-file-win.is-max .zzz-file-box { width: 100vw; max-width: 100vw; height: 100dvh; max-height: 100dvh; border-radius: 0; box-sizing: border-box; }
@@ -59901,7 +59902,7 @@ function zzz2rws_queue_sync() {
   zzz2rws_sync_gold();
 })();
 
-const VERSO_BUILD = '2026-12-01 04:01';
+const VERSO_BUILD = '2026-12-01 04:04';
 
 const ZZZ_DEV_AUTO_UPDATE = true;
 let zzzDevAuSig = null, zzzDevAuAt = 0, zzzDevAuBusy = false;
@@ -66576,6 +66577,54 @@ async function zzz_files_tag_window(f0, after, ctx) {
   o._zzzBack = () => { o.remove(); return true; };
   paint();
 }
+
+function zzz_pic_camera(after) {
+  const i = document.createElement('input'); i.type = 'file'; i.accept = 'image/*'; i.capture = 'environment'; i.hidden = true; document.body.appendChild(i);
+  i.addEventListener('change', async () => { const fl = Array.from(i.files || []); i.remove(); if (!fl.length) return; const r = await zzz_files_add(fl); if (after) after(); if (r && r[0]) zzz_pic_edit(r[0]); });
+  i.click();
+}
+async function zzz_pic_edit(it) {
+  let blob;
+  try { blob = it.src === 'dir' ? await zzz_dirs_file(it) : new Blob([await zzz_files_bytes(it, false)], { type: it.mime || 'image/jpeg' }); } catch (e) { zzz_user_error('The picture could not be opened.', e, '[Zzz4-8:FILE-SPACE]'); return; }
+  let img; try { img = await createImageBitmap(blob, { imageOrientation: 'from-image' }); } catch (e) { zzz6f2_show_toast('This picture cannot be edited here.', 'warn'); return; }
+  const st = { rot: 0, crop: null, light: 100, cont: 100, cropMode: false };
+  const o = document.createElement('div'); o.className = 'zzz-media-confirm zzz-pic-win'; const b = document.createElement('div'); b.className = 'zzz-media-confirm-box zzz-pic-box'; o.appendChild(b); document.body.appendChild(o);
+  b.setAttribute('data-vlabel', 'VERSO › FILES › PIC EDIT'); b.setAttribute('data-vkind', 'DATA');
+  const t = document.createElement('div'); t.className = 'zzz-media-confirm-title'; t.textContent = '✂ PIC EDIT · ' + it.name; b.appendChild(t);
+  const cv = document.createElement('canvas'); cv.className = 'zzz-pic-cv'; b.appendChild(cv); const cx = cv.getContext('2d');
+  const src = () => { const r90 = st.rot % 180 !== 0, w = r90 ? img.height : img.width, h = r90 ? img.width : img.height; const c = document.createElement('canvas'); c.width = w; c.height = h; const x = c.getContext('2d');
+    x.translate(w / 2, h / 2); x.rotate(st.rot * Math.PI / 180); x.drawImage(img, -img.width / 2, -img.height / 2); return c; };
+  const out = () => { const s0 = src(), cr = st.crop || { x: 0, y: 0, w: s0.width, h: s0.height }; const c = document.createElement('canvas'); c.width = Math.max(1, Math.round(cr.w)); c.height = Math.max(1, Math.round(cr.h));
+    const x = c.getContext('2d'); x.filter = 'brightness(' + st.light + '%) contrast(' + st.cont + '%)'; x.drawImage(s0, cr.x, cr.y, cr.w, cr.h, 0, 0, c.width, c.height); return c; };
+  let view = null;
+  const draw = () => { const s0 = src(); const maxW = Math.min(b.clientWidth - 8, 900), sc = Math.min(1, maxW / s0.width, (window.innerHeight * 0.55) / s0.height); cv.width = Math.round(s0.width * sc); cv.height = Math.round(s0.height * sc); view = { sc };
+    cx.filter = 'brightness(' + st.light + '%) contrast(' + st.cont + '%)'; cx.drawImage(s0, 0, 0, cv.width, cv.height); cx.filter = 'none';
+    if (st.crop) { const c = st.crop; cx.fillStyle = 'rgba(0,0,0,0.5)'; cx.fillRect(0, 0, cv.width, c.y * sc); cx.fillRect(0, (c.y + c.h) * sc, cv.width, cv.height); cx.fillRect(0, c.y * sc, c.x * sc, c.h * sc); cx.fillRect((c.x + c.w) * sc, c.y * sc, cv.width, c.h * sc);
+      cx.strokeStyle = '#D4AF37'; cx.lineWidth = 2; cx.strokeRect(c.x * sc, c.y * sc, c.w * sc, c.h * sc); } };
+  let d0 = null;
+  cv.addEventListener('pointerdown', (e) => { if (!st.cropMode) return; const r = cv.getBoundingClientRect(); d0 = { x: (e.clientX - r.left) / view.sc, y: (e.clientY - r.top) / view.sc }; try { cv.setPointerCapture(e.pointerId); } catch (x) {} e.preventDefault(); });
+  cv.addEventListener('pointermove', (e) => { if (!d0) return; const r = cv.getBoundingClientRect(), x = (e.clientX - r.left) / view.sc, y = (e.clientY - r.top) / view.sc;
+    st.crop = { x: Math.max(0, Math.min(d0.x, x)), y: Math.max(0, Math.min(d0.y, y)), w: Math.abs(x - d0.x), h: Math.abs(y - d0.y) }; draw(); });
+  cv.addEventListener('pointerup', () => { d0 = null; if (st.crop && (st.crop.w < 8 || st.crop.h < 8)) st.crop = null; draw(); });
+  const row = () => { const r = document.createElement('div'); r.className = 'zzz-media-confirm-row'; r.style.flexWrap = 'wrap'; r.style.justifyContent = 'flex-start'; b.appendChild(r); return r; };
+  const bt = (host, l, tip, fn, on) => { const x = document.createElement('button'); x.type = 'button'; x.className = 'zzz-media-btn' + (on ? ' is-on' : ''); x.textContent = l; x.title = tip; x.addEventListener('click', (e) => { e.stopPropagation(); fn(x); }); host.appendChild(x); return x; };
+  const r1 = row();
+  bt(r1, '⟲', 'Turn left', () => { st.rot = (st.rot + 270) % 360; st.crop = null; draw(); }); bt(r1, '⟳', 'Turn right', () => { st.rot = (st.rot + 90) % 360; st.crop = null; draw(); });
+  const cb = bt(r1, '✂ CROP', 'Drag a frame over the picture', (x) => { st.cropMode = !st.cropMode; x.classList.toggle('is-on', st.cropMode); cv.style.touchAction = st.cropMode ? 'none' : ''; });
+  bt(r1, '↺ RESET', 'Back to the original', () => { st.rot = 0; st.crop = null; st.light = 100; st.cont = 100; sl.value = 100; sc2.value = 100; draw(); });
+  const r2 = row(); const slider = (lab, key) => { const w = document.createElement('label'); w.className = 'zzz-pic-sl'; w.textContent = lab + ' '; const i = document.createElement('input'); i.type = 'range'; i.min = 40; i.max = 180; i.value = 100;
+    i.addEventListener('input', () => { st[key] = Number(i.value); draw(); }); w.appendChild(i); r2.appendChild(w); return i; };
+  const sl = slider('☀', 'light'), sc2 = slider('◐', 'cont');
+  const r3 = row();
+  bt(r3, '💾 SAVE AS NEW', 'A new picture in FILES - the original stays', async () => {
+    const c = out(); const bl = await new Promise(r => c.toBlob(r, 'image/jpeg', 0.9)); if (!bl) return;
+    const nm = String(it.name || 'picture').replace(/\.[a-z0-9]{2,5}$/i, '') + ' · edited.jpg';
+    const r = await zzz_files_add([new File([bl], nm, { type: 'image/jpeg' })]); const nf = r && r[0];
+    if (nf) { nf.ack = { kind: 'edited', src: it.name, by: zzz_files_user(), at: Date.now() }; try { await zzz_files_put(nf); } catch (e) {} zzz6f2_show_toast('💾 Saved as a new picture: ' + nm, 'ok', 2200); o.remove(); zzz_files_view(nf); }
+  }, true);
+  bt(r3, '✕', 'Close (Back) - nothing saved', () => o.remove());
+  requestAnimationFrame(draw);
+}
 async function zzz_files_edit_board(it) {
   try {
     if (it.src === 'device' && it.id) return zzz_ink_open({ photo: it });
@@ -66717,6 +66766,7 @@ async function zzz_files_view(f, list) {
     catch (e) { const n = document.createElement('div'); n.className = 'zzz-vi-nrw-none'; n.textContent = 'The file could not be opened: ' + (e && e.message || e); host.appendChild(n); }
     const r = document.createElement('div'); r.className = 'zzz-media-confirm-row';
     if (it.src === 'shared') r.appendChild(btn('💾 KEEP', 'Keep your own encrypted copy in VERSO FILES', async () => { try { const b = await zzz_files_bytes(it, false); await zzz_files_add([new File([b], it.name, { type: it.mime || '' })]); } catch (e) { zzz_user_error('The file could not be kept.', e, '[Zzz4-8:FILES-SHARED]'); } }));
+    if (it.cat === 'image') r.appendChild(btn('✂ PIC EDIT', 'Crop, turn, light / contrast - saved as a new picture, the original stays', () => { o.remove(); zzz_pic_edit(it); }));
     if (it.cat === 'image') r.appendChild(btn('🖌 EDIT BOARD', 'PIC EDIT = the one edit board (draw, write, highlight) over this picture - the original stays as it is', () => { o.remove(); zzz_files_edit_board(it); }));
     r.appendChild(btn('↗ OPEN WITH', 'Another app opens it - the file leaves Verso decrypted', () => zzz_files_share([it]), 'zzz-file-ext'));
     r.appendChild(btn('⬇ SAVE', 'Save a normal copy out of Verso (Downloads)', () => zzz_files_save_out(it), 'zzz-file-ext'));
@@ -66879,6 +66929,7 @@ function zzz_files_open(opts) {
     const rb = row(); rb.style.justifyContent = 'space-between';
     const left = document.createElement('span'); rb.appendChild(left);
     btn(left, '+ ADD FILES', 'Pick files - a file outside a connected folder is kept as an encrypted Verso copy', () => fin.click());
+    btn(left, '📷 PHOTO', 'Take a photo now - kept as an encrypted Verso copy, then PIC EDIT', () => zzz_pic_camera(() => { zzz_files_load().then(() => paint()); }));
     btn(left, '+ 🔗 LINK', 'A file or page in a cloud (Drive, Dropbox, OneDrive, any https link) - kept as a link with its source in ACKNOWLEDGEMENT', () => zzz_files_link_window(() => { zzz_files_load().then(() => paint()); }));
     btn(left, '🖌 DRAW', 'A new drawing (VERSO INK) - its own record in 🖌 DRAWINGS', () => zzz_ink_open({ after: () => { if (o.isConnected) { tab = 'INK'; zzz_files_load().then(() => paint()); } } }));
     btn(left, '⚙ FILE SETUP', 'Folders of MY DEVICE, copy size, storage', () => zzz_files_setup_window());
@@ -67276,6 +67327,8 @@ function zzz_board_chat_button(ctx) {
   return c;
 }
 function zzz_board_live(ctx, btnEl) {
+
+  const iaNext = () => { let m = 0; (ctx.notes() || []).forEach(x => { const r = String(x.note_text || '').match(/IA #(\d+)/); if (r) m = Math.max(m, Number(r[1])); }); return m + 1; };
   const L = { mode: 'off', tool: 'pen', color: '#e53935', size: 4, base: null, baseId: null, why: '', draft: null, mine: [], mineId: null, replies: [], reply: null, undo: [], cv: null, bar: null, feed: null, loaded: '' };
   const me = () => zzz_files_user();
   const owner = () => String(ctx.owner() || me());
@@ -67409,7 +67462,7 @@ function zzz_board_live(ctx, btnEl) {
       const sig = JSON.stringify(L.draft); let id = pending && pending.sig === sig ? pending.id : null, doc = pending && pending.doc;
       if (!id) { doc = { v: 2, kind: 'board', entry: entry(), strokes: shStrokes().map(s => Object.assign({}, s)), by: me(), at: new Date().toISOString(), base: L.baseId || null };
         id = await shareDoc(doc, '▦ IA #' + entry() + ' · ' + doc.at.slice(0, 16).replace('T', ' ')); if (!id) return; pending = { id, doc, sig }; }
-      const ok = await ctx.send('▦ IA updated · ' + n + ' change' + (n > 1 ? 's' : '') + ' verso:board=' + id);
+      const ok = await ctx.send('▦ IA #' + iaNext() + ' · ' + (L.kind || 'CHANGE') + ' · updated · ' + n + ' change' + (n > 1 ? 's' : '') + ' verso:board=' + id);
       if (!ok) { zzz6f2_show_toast('The drawing is shared, but the notice did not go out - tap ✓ CONFIRM again.', 'warn', 4200); return; }
       pending = null; L.base = doc; L.baseId = id; L.draft = { base: id, add: [], del: [], mv: {} }; draftSave(); L.undo = L.undo.filter(u => u.l !== 'sh');
       zzz6f2_show_toast('▦ IA confirmed - the chat got one notice.', 'ok', 2200); setMode('off');
@@ -67422,7 +67475,7 @@ function zzz_board_live(ctx, btnEl) {
       const n = (ctx.notes() || []).find(x => String(x.id) === String(L.reply.a)); if (!n) return;
       const doc = { v: 2, kind: 'inkr', entry: entry(), a: L.reply.a, strokes: L.reply.add.map(s => Object.assign({}, s)), by: me(), at: new Date().toISOString() };
       const id = (L.reply.sent) || await shareDoc(doc, '🖌 on #' + (n.note_number || '') + ' · chat #' + entry()); if (!id) return; L.reply.sent = id;
-      const ok = await ctx.reply(n, '🖌 IA on #' + (n.note_number || '') + ' verso:inkr=' + id);
+      const ok = await ctx.reply(n, '🖌 IA #' + iaNext() + ' · ' + (L.kind || 'REMARK') + ' · on #' + (n.note_number || '') + ' verso:inkr=' + id);
       if (!ok) { zzz6f2_show_toast('The drawing is shared, but the reply did not go out - tap ✓ SEND again.', 'warn', 4200); return; }
       L.replies = L.replies.concat(doc.strokes); L.reply = null; zzz6f2_show_toast('🖌 Sent as a reply.', 'ok', 1800); setMode('off');
     } catch (e) { zzz_user_error('The drawing could not be sent.', e, '[Zzz4-9:CHAT-BOARD]'); }
@@ -67451,6 +67504,8 @@ function zzz_board_live(ctx, btnEl) {
       const n = zzz_board_changes(L.draft);
       if (L.mode === 'board' && n) { B(r0, busy ? '⏳' : '✓ CONFIRM ' + n, 'Share the drawing - ONE notice to the chat', confirmBoard, true); B(r0, '✕', 'Throw the draft away', () => { L.draft = { base: L.baseId, add: [], del: [], mv: {} }; draftSave(); L.undo = L.undo.filter(u => u.l !== 'sh'); paint(); paintBar(); }); }
     }
+    { const KS = ['CHANGE', 'OPINION', 'REMARK', 'PROPOSAL', 'ACCEPTED']; if (!L.kind) L.kind = L.mode === 'reply' ? 'REMARK' : 'CHANGE';
+      B(r0, '◆ ' + L.kind, 'Kind of this IA item (tap = next): CHANGE · OPINION · REMARK · PROPOSAL · ACCEPTED - it is written into the IA number line', () => { L.kind = KS[(KS.indexOf(L.kind) + 1) % KS.length]; paintBar(); }); }
     B(r0, '▦ OFF', 'Stop drawing (Back does the same) - drafts stay', () => setMode('off'));
     const r1 = document.createElement('div'); r1.className = 'zzz-ink-row'; bar.appendChild(r1);
     [['pen', '🖌', 'Pen'], ['hl', '🖍', 'Highlighter'], ['tx', 'T', 'Text - type it, then tap where it goes'], ['er', '⌫', 'Eraser - takes whole strokes and texts']].forEach(([k, l, tip]) => B(r1, l, tip, () => { L.tool = k; paintBar(); }, L.tool === k));
@@ -67465,7 +67520,7 @@ function zzz_board_live(ctx, btnEl) {
     if (m !== 'off' && !ensure()) return;
     if (m === 'mine' && typeof zzz4r7_my_device === 'function' && !zzz4r7_my_device()) { zzz6f2_show_toast('🔒 MINE is kept only on MY DEVICE.', 'warn'); return; }
     if (m !== 'reply') L.reply = null;
-    L.mode = m; if (L.cv) L.cv.classList.toggle('is-draw', m !== 'off'); paintBar(); paint();
+    if (L.mode !== m) L.kind = null; L.mode = m; if (L.cv) L.cv.classList.toggle('is-draw', m !== 'off'); paintBar(); paint();
   }
   L.setMode = setMode;
   L.toggle = () => { if (!ensure()) return; load(); zzzBoard.live = L;   if (L.mode !== 'off') setMode('off'); else setMode(isOwner() ? 'board' : 'mine'); };
