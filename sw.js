@@ -118,6 +118,21 @@ async function versoSwNavigate(req) {
   }
   try {
     if (!(res && res.ok && (res.headers.get('content-type') || '').includes('text/html'))) return res;
+
+    try {
+      const web = await webP;
+      if (web && web.build && res.body && typeof res.body.tee === 'function') {
+        const bad = new Set([].concat(web.bad || [], JSON.parse((await versoSwPref('bad')) || '[]')));
+        const beta = (await versoSwPref('ring')) === 'beta';
+        const stableNow = web.stable && web.stable !== web.build && !(web.stableAfter && Date.now() >= Date.parse(web.stableAfter));
+        const want = beta || !stableNow ? web.build : web.stable;
+        if (want === web.build && !bad.has(want)) {
+          const [toPage, toCache] = res.body.tee();
+          new Response(toCache).text().then(async (h) => { if (versoSwBuildOf(h) === want) (await caches.open(VERSO_SW_CACHE)).put('./', new Response(h, { headers: { 'Content-Type': 'text/html; charset=utf-8' } })); }).catch(() => {});
+          return new Response(toPage, { status: res.status, headers: res.headers });
+        }
+      }
+    } catch (e) {   }
     const html = await res.clone().text();
     const netBuild = versoSwBuildOf(html);
     const target = await versoSwTarget(await webP, netBuild);
