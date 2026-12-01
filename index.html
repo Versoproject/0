@@ -10974,7 +10974,23 @@ body{margin:0;color:#fff;font-family:sans-serif;}
   .zzz14cs-feed-chip.is-all.is-on { background: #3a3110; }
   .zzz14cs-feed-list { max-height: 34vh; overflow-y: auto; -webkit-overflow-scrolling: touch; touch-action: pan-y; }
   .zzz14cs-feed-row { cursor: pointer; touch-action: pan-y; }
-  .zzz14cs-feed-row.is-sel { background: #4a3c0c !important; outline: 2px solid #D4AF37; outline-offset: -2px; box-shadow: 0 0 10px rgba(212,175,55,.45); }   
+  .zzz14cs-feed-row.is-sel { background: #4a3c0c !important; outline: 2px solid #D4AF37; outline-offset: -2px; box-shadow: 0 0 10px rgba(212,175,55,.45); }
+  
+  .zzz14cs-feed-list.is-lines { background: #efe9df; border-radius: 10px; padding: 4px; }
+  .zzz14cs-feed-list.is-lines > .zzz14cs-feed-row { background: #ffffff !important; color: #1b1b1b; border: 1.5px solid #c9c2b5; border-radius: 10px; margin: 3px 0; box-shadow: none; outline: none; }
+  .zzz14cs-feed-list.is-lines > .zzz14cs-feed-row .zzz3d-tx { color: #1b1b1b; }
+  .zzz14cs-feed-list.is-lines > .zzz14cs-feed-row .zzz3d-place, .zzz14cs-feed-list.is-lines > .zzz14cs-feed-row .zzz3d-ago { color: #6b6457; }
+  .zzz14cs-feed-list.is-lines > .zzz14cs-feed-row.zzz3d-p-urgent { background: #fbe0dd !important; border-color: #c0392b; }
+  .zzz14cs-feed-list.is-lines > .zzz14cs-feed-row.zzz3d-p-attention { background: #fdebd2 !important; border-color: #ea8c00; }
+  .zzz14cs-feed-list.is-lines > .zzz14cs-feed-row.is-priv { background: #d6f1ec !important; }
+  .zzz14cs-feed-list.is-lines > .zzz14cs-feed-row.is-priv.zzz3d-p-urgent { background: linear-gradient(90deg, #fbe0dd 0 10px, #d6f1ec 10px) !important; }
+  .zzz14cs-feed-list.is-lines > .zzz14cs-feed-row.is-read { opacity: .62; }
+  .zzz14cs-feed-list.is-lines > .zzz14cs-feed-row.is-done .zzz3d-tx::after { content: ' ✓'; color: #2e7d32; font-weight: 800; }
+  .zzz14cs-feed-list.is-lines > .zzz14cs-feed-row.is-shifted { border-style: dashed; }
+  .zzz14cs-feed-list.is-lines > .zzz14cs-feed-row.is-sel { opacity: 1; box-shadow: none !important; outline-offset: 1px; }
+  .zzz14cs-feed-list.is-lines > .zzz14cs-feed-row.is-sel.is-send { outline: 3px solid #b8b8b8 !important; }
+  .zzz14cs-feed-list.is-lines > .zzz14cs-feed-row.is-sel.is-reply { outline: 3px solid #D4AF37 !important; }
+  .zzz14cs-cl-name { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }   
   .zzz14cs-feed-keep { flex: 0 0 auto; background: none; border: 0; color: #D4AF37; font-size: 14px; padding: 0 4px; cursor: pointer; }
   .zzz14cs-feed-empty { color: #888; padding: 4px; }
   .zzz14cs-feed-target { color: #888; font-size: 11px; margin: 4px 0 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -43393,12 +43409,30 @@ function zzz14cs_att_mark() {
 
 const ZZZ14CS_FEED_LS = 'verso.commfeeder.';
 let zzz14csFeedSel = null;
+
+let zzz14csFeedKind = 'send';
+function zzz14cs_cl_key() { return zzz_ukey('zzz14cs_cl_cleared'); }
+function zzz14cs_cl_cleared() { try { const v = JSON.parse(localStorage.getItem(zzz14cs_cl_key()) || 'null'); return v && Array.isArray(v.ids) ? v : null; } catch (e) { return null; } }
+function zzz14cs_cl_store(v) { try { v.ids = v.ids.slice(-3000); localStorage.setItem(zzz14cs_cl_key(), JSON.stringify(v)); } catch (e) {} }
+function zzz14cs_cl_isread(it) { return !!(it.done || it.checked || !it.fresh); }
+function zzz14cs_cl_clear(wrap, all) {
+  const p = zzz14cs_feed_prefs(); const on = new Set(zzz14cs_feed_chats().map(c => c.id).filter(id => !p.off[id]));
+  let all0 = []; try { all0 = zzz5w8_collect(); } catch (e) {}
+  const pick = all0.filter(it => it.src === 'chat' && it.entry && on.has(String(it.entry)) && !it.hidden && (all || (zzz14cs_cl_isread(it) && !it.shifted)));
+  const v = zzz14cs_cl_cleared() || { ids: [] }; const set = new Set(v.ids);
+  pick.forEach(it => set.add(String(it.id))); v.ids = Array.from(set); zzz14cs_cl_store(v);
+  if (zzz14csFeedSel && pick.some(it => it.raw && String(it.raw.id) === String(zzz14csFeedSel.id))) zzz14csFeedSel = null;
+  zzz_haptic_pulse(all ? 80 : 30);
+  zzz6f2_show_toast(all ? '✓ COMM SPACE emptied - ' + pick.length + ' lines (they stay in ALL).' : '✓ ' + pick.length + ' READ / DONE lines left COMM SPACE (they stay in ALL).', 'ok', 2400);
+  zzz14cs_feed_paint(wrap, true);
+}
 let zzz14csFeedPrio = '';
 function zzz14cs_feed_lskey() { return ZZZ14CS_FEED_LS + zzz10v1_normalize((zzz0r1_get_current_username() || '').trim()); }
 function zzz14cs_feed_prefs() {
   let p = {};
   try { p = JSON.parse(localStorage.getItem(zzz14cs_feed_lskey()) || '{}') || {}; } catch (e) {}
-  return { off: p.off || {}, mode: p.mode || 'new', hide: !!p.hide, show: p.show || {} };
+  if (!p.v2) { p.v2 = 1; if (!p.mode || p.mode === 'new') p.mode = 'lines'; try { localStorage.setItem(zzz14cs_feed_lskey(), JSON.stringify(p)); } catch (e) {} }
+  return { off: p.off || {}, mode: p.mode || 'lines', hide: !!p.hide, show: p.show || {}, v2: 1 };
 }
 
 const ZZZ14CS_FEED_SHOW = [['urgent', 'URGENT'], ['attention', 'ATTENTION'], ['open', 'OPEN'], ['private', 'PRIVATE'], ['mine', 'MY'], ['alarm', '\u23f0 ALARM']];
@@ -43439,12 +43473,14 @@ function zzz14cs_feed_items(p) {
   let all = [];
   try { all = zzz5w8_collect(); } catch (e) { all = []; }
 
-  return all.filter(it => it.src === 'chat' && it.entry && on.has(String(it.entry)) && (p.mode === 'all' || zzz5w8_in_mode(it, p.mode)) && zzz14cs_feed_show_pass(it, p.show))
+  let cl = null; if (p.mode === 'lines') { cl = zzz14cs_cl_cleared(); if (!cl) { cl = { ids: all.filter(it => it.src === 'chat' && zzz14cs_cl_isread(it)).map(it => String(it.id)) }; if (typeof zzz5w8Loaded !== 'undefined' && zzz5w8Loaded && all.length) zzz14cs_cl_store(cl); } cl = new Set(cl.ids); }
+  return all.filter(it => it.src === 'chat' && it.entry && on.has(String(it.entry)) && (p.mode === 'all' || (p.mode === 'lines' ? (!it.hidden && !(it.shifted && !it.done) && !cl.has(String(it.id))) : zzz5w8_in_mode(it, p.mode))) && zzz14cs_feed_show_pass(it, p.show))
     .sort((a, b) => (a.t || 0) - (b.t || 0));
 }
 function zzz14cs_feed_counts(p) {
-  const c = { new: 0, shifted: 0, done: 0, all: 0 };
+  const c = { new: 0, shifted: 0, done: 0, all: 0, lines: 0 };
   ['new', 'shifted', 'done'].forEach(m => { c[m] = zzz14cs_feed_items(Object.assign({}, p, { mode: m })).length; c.all += c[m]; });
+  c.lines = zzz14cs_feed_items(Object.assign({}, p, { mode: 'lines' })).length;
   return c;
 }
 
@@ -43515,7 +43551,7 @@ function zzz14cs_feed_paint(wrap, listOnly) {
   head.appendChild(tt);
   const cnt = zzz14cs_feed_counts(p);
 
-  [['all', 'ALL'], ['new', 'UNREAD'], ['shifted', 'SHIFTED'], ['done', 'DONE']].forEach(([m, lab]) => {
+  [['lines', 'LINES'], ['all', 'ALL'], ['new', 'UNREAD'], ['shifted', 'SHIFTED'], ['done', 'DONE']].forEach(([m, lab]) => {
     const b = document.createElement('button'); b.type = 'button';
     b.className = 'zzz14cs-feed-mode' + (p.mode === m ? ' is-on' : '');
     b.textContent = `${lab} ${cnt[m]}`;
@@ -43593,7 +43629,7 @@ function zzz14cs_feed_paint(wrap, listOnly) {
   list.innerHTML = '';
   if (!items.length) {
     const e = document.createElement('div'); e.className = 'zzz14cs-feed-empty';
-    e.textContent = p.mode === 'all' ? 'No notifications in the attached chats.' : p.mode === 'new' ? 'No new notifications in the attached chats.' : (p.mode === 'shifted' ? 'Nothing in SHIFTED.' : 'Nothing DONE yet.');
+    e.textContent = p.mode === 'lines' ? 'No COMM LINES - new messages of the attached chats come here.' : p.mode === 'all' ? 'No notifications in the attached chats.' : p.mode === 'new' ? 'No new notifications in the attached chats.' : (p.mode === 'shifted' ? 'Nothing in SHIFTED.' : 'Nothing DONE yet.');
     list.appendChild(e);
   }
 
@@ -43601,7 +43637,13 @@ function zzz14cs_feed_paint(wrap, listOnly) {
     const still = (zzz1cnNotifNotes || []).some(r => String(r.id) === String(zzz14csFeedSel.id));
     if (!still) zzz14csFeedSel = null;
   }
+
+  if (!wrap._zzzClInit && items.length) { wrap._zzzClInit = true;
+    if (!zzz14csFeedSel) { let last = ''; try { last = localStorage.getItem(zzz_ukey('zzz14cs_cl_last')) || ''; } catch (e) {}
+      const it0 = items.find(x => x.raw && String(x.raw.id) === last) || items[items.length - 1]; if (it0 && it0.raw) { zzz14csFeedSel = Object.assign({}, it0.raw); zzz14csFeedKind = 'send'; zzz14csFeedNum = null; } } }
+  list.classList.toggle('is-lines', p.mode === 'lines' || p.mode === 'all' || p.mode === 'new' || p.mode === 'shifted' || p.mode === 'done');
   items.forEach(it => list.appendChild(zzz14cs_feed_row(it, wrap)));
+  try { zzz14cs_cl_watch(wrap, list); } catch (e) {}
   try { zzz14cs_feed_find_apply(wrap); } catch (e) {}
   try { requestAnimationFrame(() => { zzz_fit_row(wrap.querySelector('.zzz14cs-feed-head'), 8); zzz_fit_row(wrap.querySelector('.zzz14cs-feed-show'), 9); }); } catch (e) {}
 
@@ -44140,7 +44182,10 @@ function zzz14cs_pack_task_window(t, after) {
 function zzz14cs_feed_row(it, wrap) {
   const r = document.createElement('div');
   const sel = zzz14csFeedSel && it.raw && String(zzz14csFeedSel.id) === String(it.raw.id);
-  r.className = 'zzz3d-row zzz14cs-feed-row zzz3d-p-' + it.prio + (sel ? ' is-sel' : '');
+  const rw = it.raw || {};
+  r.className = 'zzz3d-row zzz14cs-feed-row zzz3d-p-' + it.prio + (sel ? (zzz14csFeedKind === 'reply' ? ' is-sel is-reply' : ' is-sel is-send') : '')
+    + (zzz14cs_cl_isread(it) ? ' is-read' : '') + (it.done ? ' is-done' : '') + (it.shifted && !it.done ? ' is-shifted' : '') + ((rw.is_private || String(rw.note_to || '').trim()) ? ' is-priv' : '');
+  r._zzzIt = it;
   if (it.raw && it.raw.id) r.dataset.noteId = String(it.raw.id);
   const keep = document.createElement('button'); keep.type = 'button'; keep.className = 'zzz14cs-feed-keep'; keep.textContent = '✉';
   keep.title = 'Open the chat and keep this in notifications';
@@ -44152,6 +44197,10 @@ function zzz14cs_feed_row(it, wrap) {
   lab.appendChild(pl);
   if (it.from) lab.appendChild(zzz3d_who_el(it));
   r.appendChild(lab);
+
+  lab.classList.add('zzz14cs-cl-name'); lab.title = 'Hold 1-2 s = READ / DONE lines leave COMM SPACE · hold 3 s = all lines leave (they stay in ALL)';
+  ['pointerdown', 'touchstart'].forEach(ev => lab.addEventListener(ev, (e) => e.stopPropagation(), { passive: true }));
+  zzz5w7_bind_tiered_hold(lab, [{ ms: 1000, fn: () => { r._zzz3dSwiped = true; zzz14cs_cl_clear(wrap, false); } }, { ms: 3000, now: true, fn: () => { r._zzz3dSwiped = true; zzz14cs_cl_clear(wrap, true); } }]);
   const tx = document.createElement('span'); tx.className = 'zzz3d-tx'; tx.textContent = it.text || '';
   r.appendChild(tx);
   const ago = zzz3d_ago(it);
@@ -44159,10 +44208,23 @@ function zzz14cs_feed_row(it, wrap) {
   r.title = `${it.prio.toUpperCase()} · tap = reply to this (and it is read), tap again = no reply, ✉ / swipe right = open its chat, swipe left = SHIFT, hold = read aloud + SHIFTED`;
 
   r.addEventListener('click', () => {
-    if (r._zzz3dSwiped) return;
+    if (r._zzz3dSwiped) { r._zzz3dSwiped = false; return; }
+
+    { const tid0 = String((it.raw && it.raw.id) || it.entry || ''), now0 = Date.now();
+      if (window.zzzClTap && window.zzzClTap.id === tid0 && now0 - window.zzzClTap.at < 320) { clearTimeout(window.zzzClTap.t); window.zzzClTap = null; zzz14cs_feed_read(it, r); zzz14cs_feed_open(it, false); return; }
+      if (window.zzzClTap) clearTimeout(window.zzzClTap.t);
+      window.zzzClTap = { id: tid0, at: now0, t: setTimeout(() => { window.zzzClTap = null;
+        const same = zzz14csFeedSel && it.raw && String(zzz14csFeedSel.id) === String(it.raw.id);
+        if (!same) { zzz14csFeedSel = Object.assign({}, it.raw || {}); zzz14csFeedKind = 'send'; }
+        else if (zzz14csFeedKind === 'send') zzz14csFeedKind = 'reply';
+        else { zzz14csFeedSel = null; zzz14csFeedKind = 'send'; }
+        zzz14csFeedNum = null;
+        try { if (zzz14csFeedSel) localStorage.setItem(zzz_ukey('zzz14cs_cl_last'), String(zzz14csFeedSel.id)); } catch (e) {}
+        zzz14cs_feed_read(it, r); zzz14cs_feed_paint(wrap, true);
+        zzz6f2_show_toast(!zzz14csFeedSel ? 'No line - what you write goes only to your PACKS.' : (zzz14csFeedKind === 'reply' ? 'GOLD = a REPLY to this line.' : 'SILVER = into this chat (everyone by COMM SETUP / PACKS).'), 'info', 1500);
+      }, 280) }; return; }
     const now = Date.now(), tid = String((it.raw && it.raw.id) || it.entry || '');
 
-    if (zzz14csFeedSel && it.raw && String(zzz14csFeedSel.id) === String(it.raw.id)) { window.zzzFeedTap = null; zzz14csFeedSel = null; zzz14csFeedNum = null; zzz14cs_feed_paint(wrap, true); zzz6f2_show_toast('Reply off - the line goes only to your PACKS.', 'info', 1600); return; }
     window.zzzFeedTap = { id: tid, at: now };
     zzz14csFeedSel = Object.assign({}, it.raw || {}); zzz14csFeedNum = null;
     zzz14cs_feed_read(it, r);
@@ -44173,6 +44235,20 @@ function zzz14cs_feed_row(it, wrap) {
   zzz5w8_bind_swipe(r, () => it);
   zzz3d_hold(r, it);
   return r;
+}
+
+function zzz14cs_cl_watch(wrap, list) {
+  if (typeof IntersectionObserver !== 'function') return;
+  if (!list._zzzClIo) {
+    list._zzzClSeen = new Map();
+    list.addEventListener('scroll', () => { list._zzzClScrolled = true; }, { passive: true });
+    list._zzzClIo = new IntersectionObserver((ents) => { ents.forEach(en => { const r = en.target; const it = r._zzzIt; if (!it) return;
+      if (en.isIntersecting && en.intersectionRatio >= 0.6) { if (!list._zzzClSeen.has(r)) list._zzzClSeen.set(r, setTimeout(() => { list._zzzClSeen.delete(r);
+          if (!list._zzzClScrolled || !r.isConnected || zzz14cs_cl_isread(it)) return; try { zzz14cs_feed_read(it, r); r.classList.add('is-read'); } catch (e) {} }, 700)); }
+      else if (list._zzzClSeen.has(r)) { clearTimeout(list._zzzClSeen.get(r)); list._zzzClSeen.delete(r); } }); }, { root: list, threshold: [0, 0.6] });
+  }
+  list._zzzClIo.disconnect(); list._zzzClSeen.forEach(t => clearTimeout(t)); list._zzzClSeen.clear();
+  Array.from(list.querySelectorAll('.zzz14cs-feed-row')).forEach(r => list._zzzClIo.observe(r));
 }
 
 function zzz14cs_feed_read(it, el) {
@@ -44202,7 +44278,8 @@ function zzz14cs_feed_target_paint(comp, items) {
   if (!tg) return;
   const n = zzz14cs_feed_target(items);
   if (!n) { tg.textContent = 'Tap a notification to reply to it.'; tg.classList.remove('is-on'); return; }
-  if (!zzz14csFeedSel) { const pr0 = zzz5w8_project_of(String(n.entry_key || '')); tg.textContent = `→ #${n.entry_key}${pr0 ? ' ' + pr0 : ''} · no reply - only to your PACKS · tap a message = reply`; tg.classList.remove('is-on'); if (typeof comp._zzzPaintNum === 'function') comp._zzzPaintNum(); return; }
+  if (!zzz14csFeedSel) { const pr0 = zzz5w8_project_of(String(n.entry_key || '')); tg.textContent = `→ #${n.entry_key}${pr0 ? ' ' + pr0 : ''} · no line - only to your PACKS · tap a line = its chat, again = reply`; tg.classList.remove('is-on'); if (typeof comp._zzzPaintNum === 'function') comp._zzzPaintNum(); return; }
+  if (zzz14csFeedKind !== 'reply') { const pr1 = zzz5w8_project_of(String(n.entry_key || '')); tg.textContent = `→ #${n.entry_key}${pr1 ? ' ' + pr1 : ''} · into this chat (everyone by COMM SETUP / PACKS) · tap the line again = reply`; tg.classList.add('is-on'); if (typeof comp._zzzPaintNum === 'function') comp._zzzPaintNum(); return; }
   const lab = (typeof zzz5w7_label_of === 'function') ? zzz5w7_label_of(n) : (n.note_number || '');
   const pr = zzz5w8_project_of(String(n.entry_key || ''));
   tg.textContent = `→ #${n.entry_key}${pr ? ' ' + pr : ''} · reply to #${lab}${n.username ? ' ' + n.username : ''}${zzz14csFeedSel ? '' : ' (newest)'}`;
@@ -44313,7 +44390,7 @@ function zzz14cs_feed_composer(comp, items) {
 
   const paintNum = () => {
     const n = zzz14cs_feed_target(zzz14cs_feed_items(zzz14cs_feed_prefs()));
-    const want = zzz14csFeedNum === null ? String((zzz14csFeedSel && n && n.note_number) || '') : zzz14csFeedNum;
+    const want = zzz14csFeedNum === null ? String((zzz14csFeedSel && zzz14csFeedKind === 'reply' && n && n.note_number) || '') : zzz14csFeedNum;
     if (document.activeElement !== num && num.value !== want) num.value = want;
     const locked = !!String(num.value).trim();
     const tn = parseInt(num.value, 10) || 0;
@@ -44340,7 +44417,7 @@ function zzz14cs_feed_composer(comp, items) {
     const tn = parseInt(num.value, 10) || 0;
     const priv = !!privChk.checked;
 
-    if (!tn && !(typeof zzz56_priv_on === 'function' && zzz56_priv_on(ek))) { zzz6f2_show_toast('Tap a message to reply to it - or turn PACKS on and pick the people (hold PACKS 1-2 s).', 'warn'); return; }
+    if (!tn && !(zzz14csFeedSel && String(zzz14csFeedSel.entry_key) === ek) && !(typeof zzz56_priv_on === 'function' && zzz56_priv_on(ek))) { zzz6f2_show_toast('Tap a line (silver = into its chat, gold = reply) - or turn PACKS on and pick the people (hold PACKS 1-2 s).', 'warn'); return; }
     const replyWho = (tn && zzz14csFeedSel && String(zzz14csFeedSel.entry_key) === ek && Number(zzz14csFeedSel.note_number) === tn) ? String(zzz14csFeedSel.username || '') : '';
     if (priv && typeof zzz1cn_private_ok === 'function' && !zzz1cn_private_ok(ek)) { zzz6f2_show_toast('Private notes are off in this record - uncheck privacy.', 'warn'); return; }
     busy = true; send.disabled = true;
@@ -44362,8 +44439,8 @@ function zzz14cs_feed_composer(comp, items) {
         zzz6f2_show_toast((save ? 'Note saved' : 'Chatnote') + ` #${zzz5w7_label_of(saved)} → #${ek}.`);
         zzzLastActAt = Date.now();
         ta.value = ''; privChk.checked = false;
-        zzz14csFeedNum = null; zzz14csFeedSel = null;
-        document.querySelectorAll('.zzz14cs-feed-row.is-sel').forEach(x => x.classList.remove('is-sel'));
+        zzz14csFeedNum = null; if (tn) { zzz14csFeedSel = null; zzz14csFeedKind = 'send'; }
+        if (tn) document.querySelectorAll('.zzz14cs-feed-row.is-sel').forEach(x => x.classList.remove('is-sel', 'is-reply', 'is-send'));
         paintNum(); try { zzz14cs_feed_target_paint(comp, zzz14cs_feed_items(zzz14cs_feed_prefs())); } catch (e) {}
       }
     } finally { busy = false; send.disabled = false; }
@@ -60208,7 +60285,7 @@ function zzz2rws_queue_sync() {
   zzz2rws_sync_gold();
 })();
 
-const VERSO_BUILD = '2026-12-01 22:05';
+const VERSO_BUILD = '2026-12-01 23:47';
 
 const ZZZ_DEV_AUTO_UPDATE = true;
 let zzzDevAuSig = null, zzzDevAuAt = 0, zzzDevAuBusy = false;
