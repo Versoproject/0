@@ -7563,6 +7563,8 @@ body{margin:0;color:#fff;font-family:sans-serif;}
   .zzz-web-tog.is-tier1, .zzz-chip-web.is-tier1 { box-shadow: 0 0 0 3px #D4AF37; } .zzz-web-tog.is-tier2, .zzz-chip-web.is-tier2 { box-shadow: 0 0 0 3px #D4AF37, 0 0 0 6px #e07b00; }
 
   .zzz-board-live.is-draw { pointer-events: auto; touch-action: none; outline: 2px dashed rgba(212,175,55,0.7); outline-offset: -2px; }
+  .zzz-board-bar.is-mini { display: inline-flex; padding: 2px 4px !important; background: transparent !important; border: none !important; }   
+  body.zzz-shot-clean .zzz-toast, body.zzz-shot-clean .zzz6f2-toast, body.zzz-shot-clean #versoAIButton { visibility: hidden !important; }   
   .zzz-board-bar { display: flex; flex-direction: column; gap: 4px; padding: 5px 6px; margin: 2px 0 4px; background: #171717; border: 1px solid #D4AF37; border-radius: 8px; }
   .zzz-board-bar .zzz-media-btn { padding: 3px 8px; font-size: 12px; }
   .zzz-board-bar .zzz-ink-sw { width: 22px; height: 22px; min-width: 22px; }
@@ -60147,7 +60149,7 @@ function zzz2rws_queue_sync() {
   zzz2rws_sync_gold();
 })();
 
-const VERSO_BUILD = '2026-12-01 19:53';
+const VERSO_BUILD = '2026-12-01 20:47';
 
 const ZZZ_DEV_AUTO_UPDATE = true;
 let zzzDevAuSig = null, zzzDevAuAt = 0, zzzDevAuBusy = false;
@@ -67623,6 +67625,18 @@ function zzz_board_chat_button(ctx) {
   c.addEventListener('click', (e) => { e.stopPropagation(); e.preventDefault(); live.toggle(); });
   return c;
 }
+
+const ZZZ_BOARD_SHOT_APP = 464;
+function zzz_board_shot(L, repaint) {
+  if (!L || !L.bar) return;
+  const app = typeof zzz14b17_in_app === 'function' && zzz14b17_in_app() && zzz14b17_app_code() >= ZZZ_BOARD_SHOT_APP;
+  if (!app) zzz6f2_show_toast('📸 Press the phone\'s screenshot keys now - the bar is hidden for 5 s.', 'info', 2600);
+  L.bar.style.visibility = 'hidden';
+  document.body.classList.add('zzz-shot-clean');
+  setTimeout(() => { try { if (L.bar) L.bar.style.visibility = ''; } catch (e) {} document.body.classList.remove('zzz-shot-clean');
+  }, app ? 2600 : 5000);
+  if (app) { try { zzz_native_go(zzz_media_intent('shot?d=1000')); } catch (e) {} }
+}
 function zzz_board_live(ctx, btnEl) {
 
   const iaNext = () => { let m = 0; (ctx.notes() || []).forEach(x => { const r = String(x.note_text || '').match(/IA #(\d+)/); if (r) m = Math.max(m, Number(r[1])); }); return m + 1; };
@@ -67789,9 +67803,15 @@ function zzz_board_live(ctx, btnEl) {
   const B = (host, t, tip, fn, on) => { const x = document.createElement('button'); x.type = 'button'; x.className = 'zzz-media-btn' + (on ? ' is-on' : ''); x.textContent = t; if (tip) x.title = tip; x.addEventListener('click', (e) => { e.stopPropagation(); e.preventDefault(); fn(); }); host.appendChild(x); return x; };
   function paintBar() {
     if (btnEl) btnEl.classList.toggle('is-on', L.mode !== 'off');
+
+    if (L.cv) L.cv.classList.toggle('is-draw', L.mode !== 'off' && !!L.tool && !L.mini);
     if (L.mode === 'off') { if (L.bar) { L.bar.remove(); L.bar = null; } return; }
-    if (!L.bar) { L.bar = document.createElement('div'); L.bar.className = 'zzz-board-bar'; L.feed.parentNode.insertBefore(L.bar, L.feed); }
-    const bar = L.bar; bar.innerHTML = '';
+    if (!L.bar) { L.bar = document.createElement('div'); L.bar.className = 'zzz-board-bar'; L.feed.parentNode.insertBefore(L.bar, L.feed);
+
+      let sx = 0, sy = 0; L.bar.addEventListener('touchstart', (e) => { const t = e.touches[0]; sx = t.clientX; sy = t.clientY; }, { passive: true });
+      L.bar.addEventListener('touchend', (e) => { if (L.mini) return; const t = e.changedTouches[0]; const dx = t.clientX - sx, dy = t.clientY - sy; if (dy < -40 || Math.abs(dx) > 70) { L.mini = true; paintBar(); } }, { passive: true }); }
+    const bar = L.bar; bar.innerHTML = ''; bar.classList.toggle('is-mini', !!L.mini);
+    if (L.mini) { B(bar, '▦ BOARD EDIT ▾', 'Tap = the BOARD EDIT bar again', () => { L.mini = false; paintBar(); }, true); return; }
     const r0 = document.createElement('div'); r0.className = 'zzz-ink-row'; bar.appendChild(r0);
     if (L.mode === 'reply') { const t = document.createElement('span'); t.className = 'zzz-board-info'; const n = (ctx.notes() || []).find(x => String(x.id) === String(L.reply.a)); t.textContent = '🖌 into #' + ((n && n.note_number) || '?'); r0.appendChild(t);
       B(r0, busy ? '⏳' : '✓ SEND', 'Send the drawing as a reply to this message', sendReply, true); }
@@ -67805,21 +67825,24 @@ function zzz_board_live(ctx, btnEl) {
       B(r0, '◆ ' + L.kind, 'Kind of this IA item (tap = next): CHANGE · OPINION · REMARK · PROPOSAL · ACCEPTED - it is written into the IA number line', () => { L.kind = KS[(KS.indexOf(L.kind) + 1) % KS.length]; paintBar(); }); }
     if (btnEl && btnEl._zzzInk) B(r0, '🖌 INK', 'DRAW into this message (VERSO INK) - its own drawing as a file in the chat', () => btnEl._zzzInk.click());
     if (btnEl && btnEl._zzzCut) B(r0, '✂ CUT', '✂ CUTOUT - drag a frame over any text in Verso', () => btnEl._zzzCut.click());
+    B(r0, '📸 SHOT', 'SCREENSHOT - the bar hides, in 1 s the screen is taken (drawings included) → VERSO FILES › 📸 SCREENSHOTS + ACTUAL', () => zzz_board_shot(L, paintBar));
+    B(r0, '⌄', 'Make the bar small (swipe it up / sideways does the same) - tap „▦ BOARD EDIT ▾“ to get it back', () => { L.mini = true; paintBar(); });
     B(r0, '▦ OFF', 'Stop drawing (Back does the same) - drafts stay', () => setMode('off'));
     const r1 = document.createElement('div'); r1.className = 'zzz-ink-row'; bar.appendChild(r1);
-    [['pen', '🖌', 'Pen'], ['hl', '🖍', 'Highlighter'], ['tx', 'T', 'Text - type it, then tap where it goes'], ['er', '⌫', 'Eraser - takes whole strokes and texts']].forEach(([k, l, tip]) => B(r1, l, tip, () => { L.tool = k; paintBar(); }, L.tool === k));
+    [['pen', '🖌', 'Pen'], ['hl', '🖍', 'Highlighter'], ['tx', 'T', 'Text - type it, then tap where it goes'], ['er', '⌫', 'Eraser - takes whole strokes and texts']].forEach(([k, l, tip]) => B(r1, l, tip + ' · tap again = back to scrolling', () => { L.tool = L.tool === k ? null : k; paintBar(); }, L.tool === k));
     ZZZ_INK_SIZES.forEach(([l, v]) => B(r1, l, 'Thickness', () => { L.size = v; paintBar(); }, L.size === v));
     B(r1, '↶', 'Back one step', undo);
-    ZZZ_INK_COLORS.forEach(col => { const x = B(r1, '', col, () => { L.color = col; if (L.tool === 'er') L.tool = 'pen'; paintBar(); }, L.color === col && L.tool !== 'er'); x.classList.add('zzz-ink-sw'); x.style.background = col; });
+    ZZZ_INK_COLORS.forEach(col => { const x = B(r1, '', col, () => { L.color = col; if (L.tool === 'er' || !L.tool) L.tool = 'pen'; paintBar(); }, L.color === col && L.tool !== 'er'); x.classList.add('zzz-ink-sw'); x.style.background = col; });
     if (L.tool === 'tx') { const r2 = document.createElement('div'); r2.className = 'zzz-ink-row'; bar.appendChild(r2); const ip = document.createElement('textarea'); ip.className = 'zzz-board-txt'; ip.rows = 1; ip.placeholder = 'type the text, then tap on the chat where it goes'; ip.value = L.txt || '';
       ip.addEventListener('input', () => { L.txt = ip.value; }); r2.appendChild(ip); }
-    if (L.mode !== 'reply') { const h = document.createElement('div'); h.className = 'zzz-board-hint'; h.textContent = ctx.hint || 'IA · two fingers = scroll · hold a message # = into it as a reply · T = text'; bar.appendChild(h); }
+    if (L.mode !== 'reply') { const h = document.createElement('div'); h.className = 'zzz-board-hint'; h.textContent = !L.tool ? 'SCROLLING - pick 🖌 🖍 T or ⌫ to draw · swipe the bar up = small' : (ctx.hint || 'IA · two fingers = scroll · hold a message # = into it as a reply · T = text · tap the tool again = scroll'); bar.appendChild(h); }
   }
   function setMode(m) {
     if (m !== 'off' && !ensure()) return;
     if (m === 'mine' && typeof zzz4r7_my_device === 'function' && !zzz4r7_my_device()) { zzz6f2_show_toast('🔒 MINE is kept only on MY DEVICE.', 'warn'); return; }
     if (m !== 'reply') L.reply = null;
-    if (L.mode !== m) L.kind = null; L.mode = m; if (L.cv) L.cv.classList.toggle('is-draw', m !== 'off'); paintBar(); paint();
+    if (L.mode !== m) L.kind = null; if (L.mode === 'off' && m !== 'off') { L.tool = null; L.mini = false; } if (m === 'reply' && !L.tool) L.tool = 'pen';
+    L.mode = m; paintBar(); paint();
   }
   L.setMode = setMode;
   L.toggle = () => { if (!ensure()) return; load(); zzzBoard.live = L;   if (L.mode !== 'off') setMode('off'); else setMode(isOwner() ? 'board' : 'mine'); };
@@ -72479,7 +72502,7 @@ function zzz14b17_is_android() {
   return /Linux/i.test(ua) && !/CrOS/i.test(ua) && (navigator.maxTouchPoints || 0) > 0;
 }
 
-const ZZZ14B17_APP_LATEST = 463;
+const ZZZ14B17_APP_LATEST = 464;
 
 function zzz_canon_url() {
   try {
