@@ -18264,9 +18264,22 @@ function zzz14pt_collect_tasks() {
 
 const ZZZ14PT_ACC_LS = 'verso.pt.accept.';
 function zzz14pt_acc_key() { return ZZZ14PT_ACC_LS + zzz10v1_normalize((zzz0r1_get_current_username() || '').trim()); }
-function zzz14pt_acc_state() { try { return JSON.parse(localStorage.getItem(zzz14pt_acc_key()) || '{}') || {}; } catch (e) { return {}; } }
-function zzz14pt_acc_mark(id, v) { const s = zzz14pt_acc_state(); s[String(id)] = { v, at: Date.now() }; Object.keys(s).forEach(k => { if (Date.now() - (s[k].at || 0) > 30 * 864e5) delete s[k]; });
-  try { localStorage.setItem(zzz14pt_acc_key(), JSON.stringify(s)); } catch (e) {} }
+
+let zzz14ptAccSrv = null, zzz14ptAccSrvAt = 0;
+async function zzz14pt_acc_srv_load() {
+  if (zzz14ptAccSrv && Date.now() - zzz14ptAccSrvAt < 60000) return;
+  try { const r = await zzz4r7_rpc('verso_task_decisions_mine', {}); if (r && typeof r === 'object') { zzz14ptAccSrv = r; zzz14ptAccSrvAt = Date.now(); } } catch (e) {}
+}
+function zzz14pt_acc_state() { let s = {}; try { s = JSON.parse(localStorage.getItem(zzz14pt_acc_key()) || '{}') || {}; } catch (e) {}
+  if (zzz14ptAccSrv) Object.keys(zzz14ptAccSrv).forEach(k => { if (!s[k]) s[k] = { v: zzz14ptAccSrv[k], at: Date.now(), srv: 1 }; });
+  return s; }
+function zzz14pt_acc_mark(id, v) { const s = zzz14pt_acc_state(); s[String(id)] = { v, at: Date.now() }; Object.keys(s).forEach(k => { if (s[k].srv || Date.now() - (s[k].at || 0) > 30 * 864e5) delete s[k]; });
+  try { localStorage.setItem(zzz14pt_acc_key(), JSON.stringify(s)); } catch (e) {}
+  if (zzz14ptAccSrv) zzz14ptAccSrv[String(id)] = v;
+  const payload = { p_note: Number(id), p_decision: v };
+  if (!(Number(id) > 0)) return;
+  if (zzz14pt_offline()) { zzz0ob_enqueue('taskdecide', payload); return; }
+  zzz4r7_rpc('verso_task_decide', payload).catch(e => { if (zzz14pt_net_err(e)) zzz0ob_enqueue('taskdecide', payload); }); }
 function zzz14pt_my_open(entryKey, typeId) {
   const me = zzz10v1_normalize((zzz0r1_get_current_username() || '').trim()); const seen = new Set();
   (zzz1cnNotifNotes || []).forEach(n => { if (String(n.entry_key) !== String(entryKey)) return; const tc = zzz14pt_chip_of(n); if (!tc || String(tc.typeId).toLowerCase() !== String(typeId).toLowerCase()) return;
@@ -18278,6 +18291,7 @@ let zzz14ptAccBusy = false;
 async function zzz14pt_accept_run() {
   if (zzz14ptAccBusy || !Array.isArray(zzz1cnNotifNotes)) return;
   if (document.visibilityState !== 'visible') return;
+  zzz14ptAccBusy = true; try { await zzz14pt_acc_srv_load(); } finally { zzz14ptAccBusy = false; }
   const done = zzz14pt_acc_state();
   for (const n of zzz1cnNotifNotes) {
     if (done[String(n.id)]) continue;
@@ -44730,6 +44744,8 @@ async function zzz0ob_flush(reason) {
 
 window.addEventListener('online', () => { zzz0ob_flush('online'); });
 
+zzz0ob_register('taskdecide', async (payload) => { await zzz4r7_rpc('verso_task_decide', payload); });
+
 zzz0ob_register('tasksent', async (payload, item) => {
   const { error } = await sb.from(ZZZ14PT_TS_TABLE).insert(payload);
   if (error && zzz14pt_net_err(error)) throw error;
@@ -59498,7 +59514,7 @@ function zzz2rws_queue_sync() {
   zzz2rws_sync_gold();
 })();
 
-const VERSO_BUILD = '2026-12-01 03:09';
+const VERSO_BUILD = '2026-12-01 03:32';
 
 const ZZZ_DEV_AUTO_UPDATE = true;
 let zzzDevAuSig = null, zzzDevAuAt = 0, zzzDevAuBusy = false;
