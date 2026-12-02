@@ -183,7 +183,8 @@ async function versoSwShow(d) {
   } catch (e) {}
 
   try {
-    const k = String(d.entry || '') + '|' + String(d.body || '').replace(/^\u{1F512}\s*/u, '').trim(), now = Date.now();
+
+    const k = d.nid ? 'n' + d.nid : String(d.entry || '') + '|' + String(d.body || '').replace(/^\u{1F512}\s*/u, '').trim(), now = Date.now();
     self.versoSwRecent = self.versoSwRecent || {};
     Object.keys(self.versoSwRecent).forEach(x => { if (now - self.versoSwRecent[x] > 90000) delete self.versoSwRecent[x]; });
     if (k.length > 1 && self.versoSwRecent[k]) return 'dup-90s';
