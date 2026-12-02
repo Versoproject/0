@@ -60575,7 +60575,7 @@ function zzz2rws_queue_sync() {
   zzz2rws_sync_gold();
 })();
 
-const VERSO_BUILD = '2026-12-02 19:20';
+const VERSO_BUILD = '2026-12-02 20:35';
 
 const ZZZ_DEV_AUTO_UPDATE = true;
 let zzzDevAuSig = null, zzzDevAuAt = 0, zzzDevAuBusy = false;
@@ -68235,9 +68235,12 @@ async function zzz_voice_autotag(r, bytes, mime) {
   if (!r || !r.ok || !r.fk || !zzz_asr_have() || !zzz_vtag_on()) return;
   try { if (typeof zzz_minimal === 'function' && zzz_minimal()) return; } catch (e) {}
   const t = await zzz_asr_text(r.id, bytes.buffer ? bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) : bytes, mime);
-  const g = zzz_voice_tags(t.text, t.lang); if (!g.main) return;
-  const m = Object.assign({}, r.meta, { tag: g.main, tags: g.tags, tagBy: 'VERSO SYSTEM', lang: t.lang || '' });
-  m.name = String(r.meta.name || '').replace(' · voice · ', ' · ' + g.main + ' · ');
+  const g = zzz_voice_tags(t.text, t.lang);
+  const words = String(t.text || '').trim().slice(0, 2000);
+  if (!g.main && !words) return;
+
+  const m = Object.assign({}, r.meta, { tagBy: 'VERSO SYSTEM', lang: t.lang || '' }, g.main ? { tag: g.main, tags: g.tags } : {}, words ? { words } : {});
+  if (g.main) m.name = String(r.meta.name || '').replace(' · voice · ', ' · ' + g.main + ' · ');
   const sealed = await zzz4r7_seal_bytes(r.fk, new TextEncoder().encode(JSON.stringify(m)), 'verso-sfm:' + r.id);
   const res = await zzz4r7_rpc('verso_file_meta_set', { p_file_id: r.id, p_meta: sealed });
   if (res && res.success) { try { delete zzzShared.meta[r.id]; } catch (e) {} }
@@ -68272,6 +68275,7 @@ function zzz_vt_adv_box(host) {
 
 const ZZZ_VOICES_APP = 470;
 const ZZZ_VOICES_PLAY_APP = 471;
+const ZZZ_VOICES_WORDS_APP = 472;
 const ZZZ_VOICES_LS = 'zzz_voices_closed';
 const ZZZ_VOICES_MAX = 40;
 let zzzVoicesT = null;
@@ -68284,6 +68288,14 @@ function zzz_voices_state() {
 function zzz_voices_save(j) { try { localStorage.setItem(ZZZ_VOICES_LS, JSON.stringify(j)); } catch (e) {} }
 function zzz_voices_app_ok() { try { return zzz14b17_in_app() && ZZZ_VOICES_APP > 0 && zzz14b17_app_code() >= ZZZ_VOICES_APP; } catch (e) { return false; } }
 function zzz_voices_b64u(u8) { return zzz4r7_b64(u8).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, ''); }
+
+function zzz_voices_mode(id) {
+  try { const c = zzz23tr_chat(id) || {}; if (c.vt === 0) return 'play'; if (c.vt === 1) return 'read'; if (c.vt === 2) return 'readtr';
+    const d = zzz_vt_default(); if (d === 'off') return 'play'; if (d === 'on') return 'read'; if (d === 'ontr') return 'readtr';
+    return zzz_vt_tr(id) ? 'readtr' : 'play'; } catch (e) { return 'play'; }
+}
+
+document.addEventListener('zzz23tr-changed', () => { try { const st = zzz_voices_state(); if (st.on && st.chats.length && zzz_voices_app_ok() && zzz4r7_uk_open()) zzz_voices_soon(); } catch (e) {} });
 function zzz_voices_soon() { clearTimeout(zzzVoicesT); zzzVoicesT = setTimeout(() => zzz_voices_to_app(false), 1500); }
 async function zzz_voices_to_app(loud) {
   const say = (x, k) => { if (loud) zzz6f2_show_toast(x, k || 'ok', 5000); return { ok: k === 'ok' || !k, msg: x }; };
@@ -68302,7 +68314,7 @@ async function zzz_voices_to_app(loud) {
       for (const r of rows) { if (!r || !r.sender_pub) continue;
         try { const raw = await zzz4r7_open_bytes(await zzz4r7_ecdh(pk.priv, r.sender_pub), r.blob, 'verso-ck:' + id + ':' + r.ck_id + ':' + me);
           keys.push({ id: r.ck_id, k: zzz4r7_b64(raw) }); raw.fill(0); } catch (e) {} }
-      if (keys.length) chats.push({ e: id, n: String(st.names[id] || '').slice(0, 60), keys });
+      if (keys.length) chats.push({ e: id, n: String(st.names[id] || '').slice(0, 60), keys, m: zzz_voices_mode(id) });
     }
     if (!chats.length) return say('No chat key could be opened - nothing was handed over.', 'warn');
   }
@@ -68358,7 +68370,7 @@ function zzz_voices_box(host) {
       go.addEventListener('click', async () => { go.disabled = true; await zzz_voices_to_app(true); go.disabled = false; paint(); }); box.appendChild(go);
       if (st.sent) { const s = document.createElement('div'); s.className = 'zzz10m5-txt'; s.textContent = 'Last handed to the app: ' + new Date(st.sent).toLocaleString(); box.appendChild(s); }
     }
-    const f = document.createElement('div'); f.className = 'zzz10m5-txt'; f.textContent = (zzz14b17_in_app() && ZZZ_VOICES_PLAY_APP > 0 && zzz14b17_app_code() >= ZZZ_VOICES_PLAY_APP ? 'Saved on this device. With Verso closed the NOTIFY READER says who it is from and plays the voice (NOTIFY READER full text).' : 'Saved on this device. Playing with Verso closed needs the Verso app ' + (ZZZ_VOICES_PLAY_APP ? '1.0.' + ZZZ_VOICES_PLAY_APP : '(next test build)') + ' or newer.'); box.appendChild(f);
+    const f = document.createElement('div'); f.className = 'zzz10m5-txt'; f.textContent = (zzz14b17_in_app() && ZZZ_VOICES_PLAY_APP > 0 && zzz14b17_app_code() >= ZZZ_VOICES_PLAY_APP ? (zzz14b17_app_code() >= ZZZ_VOICES_WORDS_APP ? 'Saved on this device. With Verso closed the NOTIFY READER says who it is from, then by the chat\'s VOICE TO TEXT: OFF = the voice · ON = its words · ON + ⇄ = its words in my language (NOTIFY READER full text).' : 'Saved on this device. With Verso closed the NOTIFY READER says who it is from and plays the voice (NOTIFY READER full text).') : 'Saved on this device. Playing with Verso closed needs the Verso app ' + (ZZZ_VOICES_PLAY_APP ? '1.0.' + ZZZ_VOICES_PLAY_APP : '(next test build)') + ' or newer.'); box.appendChild(f);
   };
   paint(); host.appendChild(box);
   (async () => { try { const rows = await zzz4r7_rpc('verso_ck_mine') || [];
@@ -68386,7 +68398,7 @@ function zzz_asr_setup_box() {
         x.addEventListener('click', () => { const q = zzz_asr_prefs(); q[key] = v; zzz_asr_save(q); zzzAsr.memo.clear(); paint(); }); r.appendChild(x); }); box.appendChild(r); };
     lab('▶ PLAY of a voice:'); pick('play', [['auth', 'AUTHENTIC'], ['read', 'READ'], ['trans', 'READ IN MY LANGUAGE']]);
     lab('Language of voices:'); pick('lang', [['home', 'MY LANGUAGE'], ['auto', 'AUTO']]);
-    lab('🏷 TAGS of my voices (VERSO SYSTEM, on this phone, after sending - main tag = the name):'); { const r = document.createElement('div'); r.className = 'zzz-media-confirm-row'; [[true, 'ON'], [false, 'OFF']].forEach(([v, t]) => { const x = document.createElement('button'); x.type = 'button'; x.className = 'zzz-media-btn' + (zzz_vtag_on() === v ? ' is-on' : ''); x.textContent = (zzz_vtag_on() === v ? '● ' : '') + t; x.addEventListener('click', () => { const q = zzz_asr_prefs(); q.tags = v; zzz_asr_save(q); paint(); }); r.appendChild(x); }); box.appendChild(r); }
+    lab('🏷 TAGS + WORDS of my voices (VERSO SYSTEM, on this phone, after sending - main tag = the name; the words stay locked like the voice, so the chat can read them with Verso closed):'); { const r = document.createElement('div'); r.className = 'zzz-media-confirm-row'; [[true, 'ON'], [false, 'OFF']].forEach(([v, t]) => { const x = document.createElement('button'); x.type = 'button'; x.className = 'zzz-media-btn' + (zzz_vtag_on() === v ? ' is-on' : ''); x.textContent = (zzz_vtag_on() === v ? '● ' : '') + t; x.addEventListener('click', () => { const q = zzz_asr_prefs(); q.tags = v; zzz_asr_save(q); paint(); }); r.appendChild(x); }); box.appendChild(r); }
     lab('VI bot (Claude) tags: not used - it would get the text outside Verso; later only per chat with your consent (red).');
     lab('READ = only the words, by Piperka / the phone voice · AUTHENTIC = the recording. AUTO = the model guesses the language (slower, may mix similar languages). Saved on this device.');
   };
