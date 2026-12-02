@@ -50844,11 +50844,8 @@ function zzz23tr_settings(row) {
   });
   row('TRANSLATOR · start in a chat', 'Where the chat button starts in chats you have not set yourself (each chat remembers its own position on this device).', '', mBox);
   const oBox = document.createElement('div'); oBox.className = 'zzz14b2-voice'; oBox.style.flexWrap = 'wrap';
-  ZZZ16_LANGS.forEach(x => {
-    const b = document.createElement('button'); b.type = 'button'; b.className = 'zzz16-btn' + (zzz23tr_def_out() === x[0] ? ' is-on' : ''); b.textContent = x[1];
-    b.addEventListener('click', () => { const p = zzz23tr_prefs(); p.out = x[0]; zzz23tr_save_prefs(p); oBox.querySelectorAll('button').forEach(y => y.classList.toggle('is-on', y === b)); });
-    oBox.appendChild(b);
-  });
+  zzz_lang_chips(oBox, ZZZ16_LANGS.map(x => [x[0], x[1], x[2]]), (k) => zzz23tr_def_out() === k,
+    (k) => { const p = zzz23tr_prefs(); p.out = k; zzz23tr_save_prefs(p); }, { single: true, title: 'MY MESSAGES IN' });
   row('TRANSLATOR · my messages in', 'Language of my sent messages in IN+OUT (a chat can have its own - hold its button 1-2 s). Received messages are always translated into the Home language above.', '', oBox);
   {
     const muBox = document.createElement('div'); muBox.className = 'zzz14b2-voice';
@@ -51317,12 +51314,49 @@ function zzz14cs_render_module_setups(host) {
 
   return box;
 }
+
+function zzz_choose_list(title, items, isOn, onPick, single) {
+  const o = document.createElement('div'); o.className = 'zzz-media-confirm';
+  const b = document.createElement('div'); b.className = 'zzz-media-confirm-box';
+  const t = document.createElement('div'); t.style.cssText = 'color:#D4AF37;font-weight:800;margin-bottom:8px'; t.textContent = title; b.appendChild(t);
+  const list = document.createElement('div'); list.style.cssText = 'display:flex;flex-wrap:wrap;gap:6px;max-height:60vh;overflow:auto';
+  const paint = () => { list.innerHTML = '';
+    items.forEach(([k, lab, name]) => { const on = isOn(k); const c = document.createElement('button'); c.type = 'button'; c.className = 'zzz-media-btn' + (on ? ' is-on' : '');
+      c.textContent = lab + (name && name !== lab ? ' · ' + name : '') + (on ? ' ✓' : '');
+      c.addEventListener('click', () => { onPick(k); if (single) o.remove(); else paint(); }); list.appendChild(c); }); };
+  paint(); b.appendChild(list); o.appendChild(b); document.body.appendChild(o); return o;
+}
+function zzz_lang_chips(host, items, isOn, onPick, opts) {
+  opts = opts || {};
+  const paint = () => { host.innerHTML = ''; (opts.fixed || []).forEach(el => host.appendChild(el));
+    items.filter(([k]) => isOn(k)).forEach(([k, lab, name]) => { const c = document.createElement('button'); c.type = 'button'; c.className = 'zzz16-btn is-on'; c.textContent = lab + ' ✓';
+      c.title = (name || lab) + (opts.single ? ' · tap = change' : ' · tap = off');
+      c.addEventListener('click', () => { if (opts.single) open(); else { onPick(k); paint(); } }); host.appendChild(c); });
+    const more = document.createElement('button'); more.type = 'button'; more.className = 'zzz16-btn'; more.textContent = opts.single ? 'CHANGE ▾' : '＋ CHOOSE FROM LIST';
+    more.addEventListener('click', open); host.appendChild(more); };
+  const open = () => zzz_choose_list(opts.title || 'CHOOSE', items, isOn, (k) => { onPick(k); paint(); }, opts.single);
+  host.style.flexWrap = 'wrap'; paint(); host._zzzPaint = paint; return host;
+}
+
+function zzz_box_tabs(box, name, tabs) {
+  const bar = document.createElement('div'); bar.className = 'zzz14b2-voice'; bar.style.cssText = 'flex-wrap:wrap;margin:4px 0 8px'; box.appendChild(bar);
+  const secs = {}; let memo = tabs[0][0];
+  try { const m = localStorage.getItem('zzz_boxtab_' + name); if (m && tabs.some(t => t[0] === m)) memo = m; } catch (e) {}
+  const show = (k) => { Object.keys(secs).forEach(x => { secs[x].style.display = x === k ? '' : 'none'; }); bar.querySelectorAll('button').forEach(b => b.classList.toggle('is-on', b.dataset.k === k));
+    try { localStorage.setItem('zzz_boxtab_' + name, k); } catch (e) {} };
+  tabs.forEach(([k, l]) => { const b = document.createElement('button'); b.type = 'button'; b.className = 'zzz16-btn'; b.dataset.k = k; b.textContent = l; b.addEventListener('click', () => show(k)); bar.appendChild(b);
+    const s = document.createElement('div'); s.className = 'zzz-box-sec'; s.dataset.sec = k; s._zzzShow = () => show(k); secs[k] = s; box.appendChild(s); });
+  show(memo);
+  return { sec: (k) => secs[k], show };
+}
 function zzz14b2_render_language_settings(host) {
 
   const box = document.createElement('div');
   box.className = 'zzz16-box';
   box.setAttribute('data-5s', 'LANGUAGE');
   const h = document.createElement('h3'); h.textContent = 'LANGUAGE'; box.appendChild(h);
+  const LT = zzz_box_tabs(box, 'language', [['lang', '🌐 LANGUAGE'], ['kb', '⌨ KEYBOARD'], ['voice', '🗣 VOICE'], ['tr', '⇄ TRANSLATE']]);
+  let cur = LT.sec('lang');
   const row = (label, now, soon, ctrl) => {
     const r = document.createElement('div'); r.className = 'zzz16-row';
     const l = document.createElement('div'); l.textContent = label;
@@ -51331,33 +51365,24 @@ function zzz14b2_render_language_settings(host) {
     r.appendChild(l);
     if (ctrl) r.appendChild(ctrl);
     else { const b = document.createElement('button'); b.type = 'button'; b.className = 'zzz16-btn'; b.textContent = 'SOON'; b.disabled = true; r.appendChild(b); }
-    box.appendChild(r);
+    cur.appendChild(r);
   };
 
   const hl = document.createElement('div'); hl.className = 'zzz14b2-voice';
-  const curH = zzz16_home();
-  hl.style.flexWrap = 'wrap';
-  ZZZ16_LANGS.map(x => [x[0], x[1]]).forEach(([k, t]) => {
-    const b = document.createElement('button'); b.type = 'button'; b.className = 'zzz16-btn' + (k === curH ? ' is-on' : ''); b.textContent = t;
-    b.addEventListener('click', () => {
-      zzz16_set_home(k);
-      hl.querySelectorAll('button').forEach(x => x.classList.toggle('is-on', x === b));
-      try { zzz6f2_show_toast('Home language: ' + ZZZ16_LANGS.find(x => x[0] === k)[2] + (k === 'uk' ? ' (keyboard УКР on).' : '.'), 'info'); } catch (e) {}
-    });
-    hl.appendChild(b);
-  });
+  zzz_lang_chips(hl, ZZZ16_LANGS.map(x => [x[0], x[1], x[2]]), (k) => zzz16_home() === k, (k) => {
+    zzz16_set_home(k);
+    try { zzz6f2_show_toast('Home language: ' + ZZZ16_LANGS.find(x => x[0] === k)[2] + (k === 'uk' ? ' (keyboard УКР on).' : '.'), 'info'); } catch (e) {}
+  }, { single: true, title: 'HOME LANGUAGE' });
   row('Home language', 'Your own language: Verso speaks its own words in it (e.g. „Urgent message from …“), reads unclear texts in it and starts the keyboard in it (UK = Ukrainian letters). Later: translation into it and dictation.', '', hl);
   row('App language', 'English.', 'choose the language of the whole app (always one language at a time).');
 
+  cur = LT.sec('kb');
   const kb = document.createElement('div'); kb.className = 'zzz14b2-voice';
 
   kb.style.flexWrap = 'wrap';
   const kbSk = document.createElement('button'); kbSk.type = 'button'; kbSk.className = 'zzz16-btn is-on'; kbSk.textContent = 'SK·EN ✓'; kbSk.disabled = true;
   kb.appendChild(kbSk);
-  ZZZ23_KB_ORDER.forEach(l => {
-    const b = document.createElement('button'); b.type = 'button';
-    const paint = () => { const on = zzz23_kb_prefs().langs.includes(l); b.className = 'zzz16-btn' + (on ? ' is-on' : ''); b.textContent = ZZZ23_KB_LABEL[l].replace('हि ', '') + (on ? ' ✓' : ''); b.title = ZZZ23_KB_NAME[l]; };
-    b.addEventListener('click', () => {
+  const kbToggle = (l) => {
       const k = zzz23_kb_prefs();
       k.langs = k.langs.includes(l) ? k.langs.filter(x => x !== l) : zzz23_kb_langs({ langs: k.langs.concat([l]) });
       k.uk = k.langs.includes('uk'); if (k.lang !== 'sk' && !k.langs.includes(k.lang)) k.lang = 'sk';
@@ -51366,9 +51391,10 @@ function zzz14b2_render_language_settings(host) {
         try { zzz_native_go('intent://quick/kblang?langs=' + k.langs.join(',') + '&uk=' + (k.uk ? 1 : 0) + '#Intent;scheme=versoapp;package=' + ZZZ14B17_PACKAGE + ';end'); } catch (e) {}
       }
       try { zzz6f2_show_toast(k.langs.includes(l) ? ZZZ23_KB_NAME[l] + ' keyboard on - slide the space key ‹ › to switch.' : ZZZ23_KB_NAME[l] + ' keyboard off.', 'info'); } catch (e) {}
-    });
-    paint(); kb.appendChild(b);
-  });
+  };
+  kb.removeChild(kbSk);
+  zzz_lang_chips(kb, ZZZ23_KB_ORDER.map(l => [l, ZZZ23_KB_LABEL[l].replace('हि ', ''), ZZZ23_KB_NAME[l]]), (l) => zzz23_kb_prefs().langs.includes(l), kbToggle,
+    { fixed: [kbSk], title: 'KEYBOARD LANGUAGES' });
 
   const mbBox = document.createElement('div'); mbBox.className = 'zzz14b2-voice';
   if (zzz_mb_native()) {
@@ -51498,19 +51524,13 @@ function zzz14b2_render_language_settings(host) {
   };
   rxPaint();
   row('TEXT REPAIR EXCEPTIONS', 'Words TEXT REPAIR and VOICE-DIA-SK never change. Add one: write the word, then hold Ctrl and tap T (Ctrl + T) - if the word was just changed, yours comes back. Ctrl + space = a plain space, nothing is changed for that word. Words written with diacritics are never repaired. One list for your account, the same on the web and in the Verso app keyboard. Tap ✕ = remove.', '', rxBox);
+  cur = LT.sec('voice');
 
   const sel = document.createElement('div'); sel.className = 'zzz14b2-voice';
-  const cur = String(zzz16_prefs().voiceLang || 'auto');
-  sel.style.flexWrap = 'wrap';
-  [['auto', 'AUTO']].concat(ZZZ16_LANGS.map(x => [x[0], x[1]])).forEach(([k, t]) => {
-    const b = document.createElement('button'); b.type = 'button'; b.className = 'zzz16-btn' + (k === cur ? ' is-on' : ''); b.textContent = t;
-    b.addEventListener('click', () => {
-      const p = zzz16_prefs(); p.voiceLang = k; zzz16_save_prefs(p);
-      sel.querySelectorAll('button').forEach(x => x.classList.toggle('is-on', x === b));
-      zzz16_speak(ZZZ16_VOICE_HELLO[k] || 'Automaticky podľa textu.');
-    });
-    sel.appendChild(b);
-  });
+  zzz_lang_chips(sel, [['auto', 'AUTO', 'by the language of the text']].concat(ZZZ16_LANGS.map(x => [x[0], x[1], x[2]])),
+    (k) => String(zzz16_prefs().voiceLang || 'auto') === k,
+    (k) => { const p = zzz16_prefs(); p.voiceLang = k; zzz16_save_prefs(p); zzz16_speak(ZZZ16_VOICE_HELLO[k] || 'Automaticky podľa textu.'); },
+    { single: true, title: 'VOICE LANGUAGE' });
 
   if (zzz14b17_in_app()) {
     const ob = document.createElement('div'); ob.className = 'zzz14b2-voice';
@@ -51529,6 +51549,7 @@ function zzz14b2_render_language_settings(host) {
   try { zzz_wp_settings(row); } catch (e) {}
   row('CONTENT READER · voice language', 'AUTO: by the language of the text, sentence by sentence - Slovak with added diacritics (mas → máš), English, Ukrainian (Cyrillic); unclear = the last recognized language. Or always SK / EN / UK. In the Verso app VERSO NOTIF MULTIREADER has the same choice and its own offline voices SK / EN / UK.', '', sel);
   }
+  cur = LT.sec('tr');
 
   const tb = document.createElement('div'); tb.className = 'zzz14b2-voice';
   const tbtn = document.createElement('button'); tbtn.type = 'button';
@@ -60482,7 +60503,7 @@ function zzz2rws_queue_sync() {
   zzz2rws_sync_gold();
 })();
 
-const VERSO_BUILD = '2026-12-02 01:50';
+const VERSO_BUILD = '2026-12-02 01:59';
 
 const ZZZ_DEV_AUTO_UPDATE = true;
 let zzzDevAuSig = null, zzzDevAuAt = 0, zzzDevAuBusy = false;
@@ -62143,6 +62164,7 @@ async function zzz_setcat_goto(sNum) {
     zzz10_0ActiveTab = t.key; open_settings_workspace(); await wait(260);
     const el = zzz_setcat_find(it.name, it.kind === 'option' ? null : it.parent);
     if (el) { memo[it.s] = t.key; try { localStorage.setItem('zzz_setcat_tab', JSON.stringify(memo)); } catch (e) {}
+      try { const sec = el.closest && el.closest('.zzz-box-sec'); if (sec && sec._zzzShow) sec._zzzShow(); } catch (e) {}
       try { if (el.tagName === 'DETAILS') el.open = true; el.scrollIntoView({ block: 'center', behavior: 'smooth' }); el.animate([{ boxShadow: '0 0 0 3px #D4AF37' }, { boxShadow: '0 0 0 0 transparent' }], { duration: 1600 }); } catch (e) {}
       return; }
   }
