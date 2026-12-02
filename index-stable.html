@@ -60575,7 +60575,7 @@ function zzz2rws_queue_sync() {
   zzz2rws_sync_gold();
 })();
 
-const VERSO_BUILD = '2026-12-02 18:49';
+const VERSO_BUILD = '2026-12-02 19:20';
 
 const ZZZ_DEV_AUTO_UPDATE = true;
 let zzzDevAuSig = null, zzzDevAuAt = 0, zzzDevAuBusy = false;
@@ -68271,6 +68271,7 @@ function zzz_vt_adv_box(host) {
 }
 
 const ZZZ_VOICES_APP = 470;
+const ZZZ_VOICES_PLAY_APP = 471;
 const ZZZ_VOICES_LS = 'zzz_voices_closed';
 const ZZZ_VOICES_MAX = 40;
 let zzzVoicesT = null;
@@ -68306,13 +68307,18 @@ async function zzz_voices_to_app(loud) {
     if (!chats.length) return say('No chat key could be opened - nothing was handed over.', 'warn');
   }
   const ck = await zzz_cmd_key_get(); if (!ck) return say('The Verso app has not opened this page yet - open Verso from the app once.', 'warn');
+
+  let tok = null;
+  try { const r = await zzz4r7_rpc('verso_voice_token_issue', { p_device: zzz_device_id(), p_entries: chats.map(x => x.e) });
+    if (r && r.ok && /^[0-9a-f]{64}$/.test(String(r.token || ''))) tok = r.token;
+    else if (chats.length) return say('The Verso server did not give the voice token - try again.', 'warn'); } catch (e) { if (chats.length) return say('The Verso server could not be reached - try again.', 'warn'); }
   const t = Math.floor(Date.now() / 1000), msg = 'voiceskeys|' + t;
   let hk;
   if (ck.key) hk = new Uint8Array(await crypto.subtle.sign('HMAC', ck.key, new TextEncoder().encode(msg)));
   else { const hx = zzz_hmac_hex(ck.raw, msg); hk = new Uint8Array(32); for (let i = 0; i < 32; i++) hk[i] = parseInt(hx.slice(i * 2, i * 2 + 2), 16); }
   const ak = await crypto.subtle.importKey('raw', hk, { name: 'AES-GCM' }, false, ['encrypt']); hk.fill(0);
   const h = zzz_user_hash16(me);
-  const plain = new TextEncoder().encode(JSON.stringify({ v: 1, user: h, chats, at: new Date().toISOString() }));
+  const plain = new TextEncoder().encode(JSON.stringify({ v: 2, user: h, chats, tok, at: new Date().toISOString() }));
   const iv = crypto.getRandomValues(new Uint8Array(12));
   const ct = new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-GCM', iv, additionalData: new TextEncoder().encode('verso-voices-keys') }, ak, plain)); plain.fill(0);
   const sent = zzz_native_cmd(await zzz_cmd_sign('intent://quick/voiceskeys?u=' + h + '&t=' + t + '&iv=' + zzz_voices_b64u(iv) + '&ct=' + zzz_voices_b64u(ct)));
@@ -68352,7 +68358,7 @@ function zzz_voices_box(host) {
       go.addEventListener('click', async () => { go.disabled = true; await zzz_voices_to_app(true); go.disabled = false; paint(); }); box.appendChild(go);
       if (st.sent) { const s = document.createElement('div'); s.className = 'zzz10m5-txt'; s.textContent = 'Last handed to the app: ' + new Date(st.sent).toLocaleString(); box.appendChild(s); }
     }
-    const f = document.createElement('div'); f.className = 'zzz10m5-txt'; f.textContent = 'Saved on this device. Playing with Verso closed comes with the next step of the module.'; box.appendChild(f);
+    const f = document.createElement('div'); f.className = 'zzz10m5-txt'; f.textContent = (zzz14b17_in_app() && ZZZ_VOICES_PLAY_APP > 0 && zzz14b17_app_code() >= ZZZ_VOICES_PLAY_APP ? 'Saved on this device. With Verso closed the NOTIFY READER says who it is from and plays the voice (NOTIFY READER full text).' : 'Saved on this device. Playing with Verso closed needs the Verso app ' + (ZZZ_VOICES_PLAY_APP ? '1.0.' + ZZZ_VOICES_PLAY_APP : '(next test build)') + ' or newer.'); box.appendChild(f);
   };
   paint(); host.appendChild(box);
   (async () => { try { const rows = await zzz4r7_rpc('verso_ck_mine') || [];
