@@ -31936,7 +31936,7 @@ async function zzz_vault_load(slot) {
   const rec = await zzz4r7_idb(st => st.get(zzz_vault_slot_key(slot)));
   const S = zzzVaultState[slot] = { sv: (rec && rec.sv) || null, server: 'off' };
   let data = null, changed = !!(rec && rec.dirty);
-  if (rec && rec.b) { try { data = await zzz_vault_unbox(uk, rec.b, slot); } catch (e) { return { ok: false, why: 'other-key' }; } }
+  if (rec && rec.b) { try { data = await zzz_vault_unbox(uk, rec.b, slot); } catch (e) { if (!(await zzz4r7_uk_matches())) return { ok: false, why: 'key' }; data = null; } }
   try {
     const r = await zzz_gate_vault('get', slot);
     if (r && r.success) {
@@ -31950,6 +31950,7 @@ async function zzz_vault_load(slot) {
 }
 async function zzz_vault_save(slot, data) {
   const uk = zzz4r7_uk_open(); if (!uk) return false;
+  if (!(await zzz4r7_uk_matches())) return false;
   const S = zzzVaultState[slot] || (zzzVaultState[slot] = { sv: null, server: 'off' });
   const seal = (d) => zzz4r7_seal_bytes(uk.key, new TextEncoder().encode(JSON.stringify(d)), 'verso-vault:' + slot);
   let b = await seal(data);
@@ -34903,10 +34904,23 @@ function zzz4r7_keep_save() {
   })();
 }
 function zzz4r7_keep_drop() { zzz4r7_idb(st => st.delete(zzz4r7_idb_key())); }
+
+let zzz4r7SrvKey = { id: '', at: 0 };
+async function zzz4r7_uk_server_id(force) {
+  if (!force && zzz4r7SrvKey.id && Date.now() - zzz4r7SrvKey.at < 10 * 60000) return zzz4r7SrvKey.id;
+  try { const rows = await zzz4r7_uk_rows(); const id = (rows[0] && rows[0].key_id) || ''; zzz4r7SrvKey = { id, at: Date.now() }; return id; } catch (e) { return zzz4r7SrvKey.id || ''; }
+}
+async function zzz4r7_uk_matches() {
+  const o = zzz4r7_uk_open(); if (!o) return false; const sid = await zzz4r7_uk_server_id(); if (!sid || sid === o.id) return true;
+  zzz4r7_uk_lock('wrong-key'); zzz4r7_keep_drop(); Object.keys(zzzVaultState).forEach(k => { delete zzzVaultState[k]; });
+  try { zzz6f2_show_toast('🔑 The personal key kept on this device was an old one - it is put away. Open KEY LOCK once with your MV PHRASE (SETTINGS › Multi Verification › KEY LOCK) and everything opens again.', 'warn', 8000); } catch (e) {}
+  return false;
+}
 async function zzz4r7_keep_restore() {
   if (zzz4r7UK || zzz4r7_keylock_get().mode !== 'always' || !zzz4r7_my_device()) return;
   const v = await zzz4r7_idb(st => st.get(zzz4r7_idb_key()));
-  if (v && v.key && v.id && !zzz4r7UK) { zzz4r7UK = { key: v.key, id: v.id, at: v.at || Date.now(), until: null, mode: 'always' }; try { document.dispatchEvent(new CustomEvent('zzz4r7-key', { detail: { open: true } })); } catch (e) {} }
+  if (v && v.key && v.id && !zzz4r7UK) { zzz4r7UK = { key: v.key, id: v.id, at: v.at || Date.now(), until: null, mode: 'always' }; try { document.dispatchEvent(new CustomEvent('zzz4r7-key', { detail: { open: true } })); } catch (e) {}
+    setTimeout(() => { zzz4r7_uk_matches().catch(() => {}); }, 2500); }
 }
 [2500, 8000, 20000, 45000].forEach(t => setTimeout(() => { zzz4r7_keep_restore(); }, t));
 function zzz4r7_uk_open() { if (zzz4r7UK && zzz4r7UK.until && Date.now() > zzz4r7UK.until) zzz4r7UK = null; return zzz4r7UK; }
@@ -58912,7 +58926,8 @@ function zzz_shadow_ask_phrase(twice) {
     zzz_conn_ask_secret('🕶 MV PHRASE · AGAIN', 'Once more, to be sure.', (b) => { if (a !== b) { zzz6f2_show_toast('The two did not match - nothing changed.', 'warn'); return res(null); } res(a); }); }); });
 }
 async function zzz_shadow_vault_put(slot, box) {
-  try { const uk = zzz4r7_uk_open(); let r = await zzz4r7_rpc('verso_vault_put', { p_slot: slot, p_box: box, p_uk_id: String((uk && uk.id) || ''), p_if_version: null });
+  try { const uk = zzz4r7_uk_open(); if (uk && slot !== 'shadow_part' && !(await zzz4r7_uk_matches())) return false;
+    let r = await zzz4r7_rpc('verso_vault_put', { p_slot: slot, p_box: box, p_uk_id: String((uk && uk.id) || ''), p_if_version: null });
     if (r && r.reason === 'changed_elsewhere') r = await zzz4r7_rpc('verso_vault_put', { p_slot: slot, p_box: box, p_uk_id: String((uk && uk.id) || ''), p_if_version: r.version });
     return !!(r && r.success); } catch (e) { return false; }
 }
@@ -60748,7 +60763,7 @@ function zzz2rws_queue_sync() {
   zzz2rws_sync_gold();
 })();
 
-const VERSO_BUILD = '2026-12-03 15:56';
+const VERSO_BUILD = '2026-12-03 16:17';
 
 const ZZZ_DEV_AUTO_UPDATE = true;
 let zzzDevAuSig = null, zzzDevAuAt = 0, zzzDevAuBusy = false;
