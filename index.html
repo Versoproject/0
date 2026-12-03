@@ -49366,7 +49366,7 @@ async function zzz_wp_file(f, onBytes) {
   let cache = null; try { cache = await caches.open(ZZZ_WP_CACHE); } catch (e) {}
   if (cache) { try { const hit = await cache.match(url); if (hit) { const b = await hit.arrayBuffer(); if (b.byteLength === f.size && await zzz23tr_sha(b) === f.sha256) { if (onBytes) onBytes(f.size); return b; } await cache.delete(url); } } catch (e) {} }
   const h = f.url ? {} : zzz_verso_fn_headers(); if (!h) throw new Error('log in to Verso to download Piperka');
-  const r = await fetch(url, { cache: 'no-store', credentials: f.url ? 'same-origin' : 'omit', referrerPolicy: 'no-referrer', headers: h });
+  const r = f.url ? await fetch(url, { cache: 'no-store', credentials: 'same-origin', referrerPolicy: 'no-referrer', headers: h }) : await zzz_mod_pack_fetch(url, 'voice-packs/' + f.file);
   if (!r.ok) throw new Error('download ' + (f.file || f.url) + ': HTTP ' + r.status);
   const b = await r.arrayBuffer();
   if (b.byteLength !== f.size) throw new Error((f.file || f.url) + ': size does not match - not used');
@@ -50657,6 +50657,24 @@ async function zzz23tr_sha(buf) {
   return Array.from(new Uint8Array(h)).map(x => x.toString(16).padStart(2, '0')).join('');
 }
 
+const zzzModTok = {}; let zzzModDownUntil = 0;
+async function zzz_mod_token(mod) {
+  const t = zzzModTok[mod]; if (t && Date.parse(t.expires_at) - Date.now() > 60000) return t;
+  if (Date.now() < zzzModDownUntil) return null;
+  const h = zzz_verso_fn_headers(); if (!h) return null;
+  try { const r = await fetch(SUPABASE_URL + '/functions/v1/verso-gate-store', { method: 'POST', cache: 'no-store', headers: Object.assign({ 'Content-Type': 'application/json' }, h), signal: AbortSignal.timeout(6000),
+      body: JSON.stringify({ action: 'module_token', module: mod }) }).then(x => x.json());
+    if (r && r.success && r.token && r.base) { zzzModTok[mod] = r; return r; } } catch (e) {}
+  zzzModDownUntil = Date.now() + 5 * 60000; return null;
+}
+async function zzz_mod_pack_fetch(versoUrl, rel) {
+  const t = await zzz_mod_token('verso-translator');
+  if (t) { try { const r = await fetch(t.base + 'pack/' + rel, { cache: 'no-store', credentials: 'omit', referrerPolicy: 'no-referrer', headers: { Authorization: 'Bearer ' + t.token } });
+      if (r.ok) return r; if (r.status === 401) delete zzzModTok['verso-translator']; } catch (e) {} }
+  const h = zzz_verso_fn_headers(); if (!h) throw new Error('log in to Verso to download');
+  return fetch(versoUrl, { cache: 'no-store', credentials: 'omit', referrerPolicy: 'no-referrer', headers: h });
+}
+
 async function zzz23tr_file(f, onBytes) {
   const url = ZZZ23TR_BASE + f.file;
   let cache = null; try { cache = await caches.open(ZZZ23TR_CACHE); } catch (e) {}
@@ -50666,8 +50684,8 @@ async function zzz23tr_file(f, onBytes) {
       if (hit) { const b = await hit.arrayBuffer(); if (b.byteLength === f.size && await zzz23tr_sha(b) === f.sha256) { if (onBytes) onBytes(f.size); return b; } await cache.delete(url); }
     } catch (e) {}
   }
-  const trH = zzz_verso_fn_headers(); if (!trH) throw new Error('log in to Verso to download a language');
-  const r = await fetch(url, { cache: 'no-store', credentials: 'omit', referrerPolicy: 'no-referrer', headers: trH });
+  if (!zzz_verso_fn_headers()) throw new Error('log in to Verso to download a language');
+  const r = await zzz_mod_pack_fetch(url, 'translate-packs/' + f.file);
   if (!r.ok) throw new Error('download ' + f.file + ': HTTP ' + r.status);
   const b = await r.arrayBuffer();
   if (b.byteLength !== f.size) throw new Error(f.file + ': size does not match - not used');
@@ -60925,7 +60943,7 @@ function zzz2rws_queue_sync() {
   zzz2rws_sync_gold();
 })();
 
-const VERSO_BUILD = '2026-12-03 19:07';
+const VERSO_BUILD = '2026-12-03 19:14';
 
 const ZZZ_DEV_AUTO_UPDATE = true;
 let zzzDevAuSig = null, zzzDevAuAt = 0, zzzDevAuBusy = false;
