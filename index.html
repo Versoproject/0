@@ -60820,7 +60820,7 @@ function zzz2rws_queue_sync() {
   zzz2rws_sync_gold();
 })();
 
-const VERSO_BUILD = '2026-12-03 16:48';
+const VERSO_BUILD = '2026-12-03 16:50';
 
 const ZZZ_DEV_AUTO_UPDATE = true;
 let zzzDevAuSig = null, zzzDevAuAt = 0, zzzDevAuBusy = false;
@@ -62266,7 +62266,7 @@ const ZZZ_PRESET_SYS = [
   { kind: 'trusted', name: 'TRUSTED', icon: '🤝', help: 'For a TRUSTED device (family, work) - fewer keys kept.' },
   { kind: 'foreign', name: 'FOREIGN', icon: '🌐', help: 'For someone else\'s device - nothing stays there after logout.' },
 ];
-const ZZZ_PRESET_SKIP = ['zzz_preset_active', 'zzz_preset_tags', 'zzz_quick_pins', 'zzz_setctl_min', 'zzz_tasker_presets'];
+const ZZZ_PRESET_SKIP = ['zzz_preset_override', 'zzz_preset_active', 'zzz_preset_tags', 'zzz_quick_pins', 'zzz_setctl_min', 'zzz_tasker_presets'];
 let zzzPresets = { rows: null, at: 0 };
 function zzz_preset_active() { try { return localStorage.getItem('zzz_preset_active') || (zzz_minimal() ? 'MINIMAL' : ''); } catch (e) { return ''; } }
 function zzz_preset_tags() { try { const a = JSON.parse(localStorage.getItem('zzz_preset_tags') || '[]'); return Array.isArray(a) ? a : []; } catch (e) { return []; } }
@@ -62294,7 +62294,7 @@ function zzz_preset_why_not(kind) {
   if (dk === 'trusted' && (kind === 'my_device')) return 'This is a TRUSTED device - MY DEVICE is only for your own devices.';
   return '';
 }
-async function zzz_preset_apply(p) {
+async function zzz_preset_apply(p, opts) {
   const why = zzz_preset_why_not(p.kind); if (why) { zzz6f2_show_toast('🚫 ' + why, 'warn', 6000); return; }
   const go = async () => {
     if (p.kind === 'minimal') { try { localStorage.setItem('zzz_minimal', '1'); localStorage.setItem('zzz_preset_active', 'MINIMAL'); } catch (e) {} zzz_preset_tags_set([]); zzz6f2_show_toast('⚡ MINIMAL applied - Verso reloads.', 'ok'); setTimeout(() => location.reload(), 1200); return; }
@@ -62308,7 +62308,7 @@ async function zzz_preset_apply(p) {
     if (p.kind === 'tag') { const t = zzz_preset_tags().filter(x => x !== p.name); t.push(p.name); zzz_preset_tags_set(t); } else { try { localStorage.setItem('zzz_preset_active', p.name); } catch (e) {} zzz_preset_tags_set([]); }
     zzz6f2_show_toast('✓ PRESET ' + p.name + (p.kind === 'tag' ? ' added on top' : ' applied') + ' (' + n + ' settings) - Verso reloads.', 'ok'); setTimeout(() => location.reload(), 1500);
   };
-  if (zzz_adv_exempt() || zzz_adv_open_ok()) go(); else zzz_adv_unlock_then(go);
+  if ((opts && opts.auto) || zzz_adv_exempt() || zzz_adv_open_ok()) go(); else zzz_adv_unlock_then(go);
 }
 
 function zzz_preset_merged(rows) {
@@ -62406,6 +62406,18 @@ function zzz_preset_manage(rows, done) {
     if (zzz_adv_exempt() || zzz_adv_open_ok()) run(); else zzz_adv_unlock_then(run); });
   b.appendChild(go); o.appendChild(b); document.body.appendChild(o);
 }
+
+function zzz_preset_override_on() { try { const o = JSON.parse(localStorage.getItem('zzz_preset_override') || 'null'); return !!(o && o.name && (!o.until || Date.now() < o.until)); } catch (e) { return false; } }
+async function zzz_preset_auto() {
+  try { if (sessionStorage.getItem('zzz_preset_auto_done')) return; } catch (e) {}
+  if (!(typeof zzz6f7_isLoggedIn !== 'undefined' && zzz6f7_isLoggedIn) || zzz_minimal() || zzz_preset_override_on()) return;
+  try { sessionStorage.setItem('zzz_preset_auto_done', '1'); } catch (e) {}
+  const rows = await zzz_preset_load(true); const dk = zzz_preset_devkind();
+  const target = rows.find(r => r.kind === dk) || (dk === 'my_device' ? rows.find(r => r.kind === 'main') : null);
+  if (!target || zzz_preset_active() === target.name || zzz_preset_why_not(target.kind)) return;
+  zzz_preset_apply(target, { auto: true });
+}
+setInterval(() => { try { if (typeof zzz6f7_isLoggedIn !== 'undefined' && zzz6f7_isLoggedIn && !sessionStorage.getItem('zzz_preset_auto_done')) setTimeout(() => zzz_preset_auto().catch(() => {}), 4000); } catch (e) {} }, 5000);
 function zzz_preset_form(init, done) {
   const o = document.createElement('div'); o.className = 'zzz-media-confirm'; o.setAttribute('data-zzz-nodraft', '1');
   const b = document.createElement('div'); b.className = 'zzz-media-confirm-box'; b.setAttribute('data-5s', 'PRESET FORM'); b.style.position = 'relative';
