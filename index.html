@@ -157,6 +157,7 @@
 .settings-workspace .zzz16-box[data-5s],.settings-workspace .zzz10m5-box[data-5s]{border:1.5px solid #D4AF37!important}
 .settings-workspace .zzz16-box[data-5s]>h3,.settings-workspace .zzz10m5-box[data-5s]>h3{color:#D4AF37}
 .zzz-fold-car{display:inline-block;margin-left:8px;padding:0 6px;border:1px solid #6a5a2a;border-radius:8px;color:#D4AF37;font-size:12px;cursor:pointer;vertical-align:middle}
+.zzz-one:not(.zzz-one-open)>button:not(.is-on):not(.zzz-one-chg){display:none!important}
 .zzz-box-folded>:not(h3):not(.zzz-box-head):not(.zzz-set-corner){display:none!important}
 .zzz-act-line{margin:0 0 8px;font-weight:800;font-size:13px}
 .zzz-act-line.is-on{color:#4caf50}.zzz-act-line.is-off{color:#f0a24a}
@@ -33268,7 +33269,10 @@ function zzz_ic_render(host) {
   };
   const draw = () => {
     grid.innerHTML = ''; ownBox.innerHTML = '';
-    ZZZ_IC_LIST.forEach(k => grid.appendChild(chip(k, () => c.items[k] || '', (v) => { if (v) c.items[k] = v; else delete c.items[k]; })));
+
+    ZZZ_IC_LIST.filter(k => c.items[k]).forEach(k => grid.appendChild(chip(k, () => c.items[k] || '', (v) => { if (v) c.items[k] = v; else { delete c.items[k]; setTimeout(draw, 0); } })));
+    { const cb = document.createElement('button'); cb.type = 'button'; cb.className = 'zzz16-btn'; cb.textContent = '＋ CHOOSE FROM LIST (' + ZZZ_IC_LIST.filter(k => c.items[k]).length + ' / ' + ZZZ_IC_LIST.length + ')';
+      cb.addEventListener('click', () => zzz_choose_list('INTEREST CARD · tap = MINE / off', ZZZ_IC_LIST.map(k => [k, k]), k => !!c.items[k], k => { if (c.items[k]) delete c.items[k]; else c.items[k] = 'mine'; zzz_ic_save(c); draw(); }, false)); grid.appendChild(cb); }
     (c.own || []).forEach((o, i) => ownBox.appendChild(chip('#' + o.t, () => o.s || '', (v) => { if (v) o.s = v; else c.own.splice(i, 1); setTimeout(draw, 0); })));
   };
   const own = document.createElement('div'); own.className = 'zzz16-row';
@@ -33279,10 +33283,13 @@ function zzz_ic_render(host) {
   const idr = document.createElement('div'); idr.className = 'zzz16-row';
   const idl = document.createElement('div'); idl.textContent = 'WHEN SHARED'; idr.appendChild(idl);
   const idg = document.createElement('div'); idg.className = 'zzz14b2-voice'; idg.style.flexWrap = 'wrap';
-  [['none', 'NO ID ✓ default'], ['app', 'RANDOM ID PER APP'], ['user', 'MY USERNAME']].forEach(([v, t]) => {
-    const b = document.createElement('button'); b.type = 'button'; b.className = 'zzz16-btn' + (c.id === v ? ' is-on' : ''); b.textContent = t; b.title = ({ none: 'NO ID: the other side gets only totals, never who (default).', app: 'RANDOM ID PER APP: each app gets its own random number - apps cannot connect you.', user: 'MY USERNAME: only if you want to be a known customer.' })[v];
-    b.addEventListener('click', () => { c.id = v; idg.querySelectorAll('button').forEach(x => x.classList.toggle('is-on', x === b)); zzz_ic_save(c); }); idg.appendChild(b);
+  const ID_OPTS = [['none', 'NO ID ✓ default'], ['app', 'RANDOM ID PER APP'], ['user', 'MY USERNAME']];
+  const idPaint = () => { idg.querySelectorAll('button').forEach(x => { const on = x.classList.contains('is-on'); x.style.display = (on || x.classList.contains('zzz-ic-chg') || idg._open) ? '' : 'none'; }); const ch = idg.querySelector('.zzz-ic-chg'); if (ch) ch.textContent = idg._open ? '▴' : 'CHANGE ▾'; };
+  ID_OPTS.forEach(([v, t]) => {
+    const b = document.createElement('button'); b.type = 'button'; b.className = 'zzz16-btn' + ((c.id || 'none') === v ? ' is-on' : ''); b.textContent = t; b.title = ({ none: 'NO ID: the other side gets only totals, never who (default).', app: 'RANDOM ID PER APP: each app gets its own random number - apps cannot connect you.', user: 'MY USERNAME: only if you want to be a known customer.' })[v];
+    b.addEventListener('click', () => { c.id = v; idg.querySelectorAll('button:not(.zzz-ic-chg)').forEach(x => x.classList.toggle('is-on', x === b)); zzz_ic_save(c); idg._open = false; idPaint(); }); idg.appendChild(b);
   });
+  { const ch = document.createElement('button'); ch.type = 'button'; ch.className = 'zzz16-btn zzz-ic-chg'; ch.addEventListener('click', () => { idg._open = !idg._open; idPaint(); }); idg.appendChild(ch); idPaint(); }
   idr.appendChild(idg); box.appendChild(idr);
   note('NO ID = Verso itself picks offers by your card, the other side gets only totals (how many saw / tapped), never who. RANDOM ID PER APP = each app gets its own random number for you - it cannot connect you across apps. MY USERNAME = only if you want to be a known customer. Every share will be a consent you can withdraw, with a log.');
 
@@ -60729,7 +60736,7 @@ function zzz2rws_queue_sync() {
   zzz2rws_sync_gold();
 })();
 
-const VERSO_BUILD = '2026-12-03 15:21';
+const VERSO_BUILD = '2026-12-03 15:40';
 
 const ZZZ_DEV_AUTO_UPDATE = true;
 let zzzDevAuSig = null, zzzDevAuAt = 0, zzzDevAuBusy = false;
@@ -62577,6 +62584,7 @@ function zzz_setfind_return() {
   return true;
 }
 function zzz_setfind_reveal(el) {
+  try { const g = el.closest && el.closest('.zzz-one'); if (g) { g.classList.add('zzz-one-open'); const c = g.querySelector('.zzz-one-chg'); if (c) c.textContent = '▴'; } } catch (e) {}
   try { const sec = el.closest && el.closest('.zzz-box-sec'); if (sec && sec._zzzShow) sec._zzzShow(); } catch (e) {}
   try { let fb = el.closest && el.closest('.zzz-box-folded'); while (fb) { zzz_box_fold_set(fb, false); fb = fb.parentElement && fb.parentElement.closest('.zzz-box-folded'); } } catch (e) {}
   try { let d = el.closest && el.closest('details'); while (d) { d.open = true; d = d.parentElement && d.parentElement.closest('details'); } if (el.tagName === 'DETAILS') el.open = true; } catch (e) {}
@@ -62714,6 +62722,23 @@ function zzz_set_corner(el) {
   else { w.classList.add('is-corner'); try { if (getComputedStyle(el).position === 'static') el.style.position = 'relative'; } catch (e) {} el.insertBefore(w, el.firstChild); }
   return w;
 }
+
+function zzz_set_single_scan(ws) {
+  const groups = new Set(); ws.querySelectorAll('.zzz10-0-tab-content button').forEach(b => { if (b._zzzO && b.parentElement) groups.add(b.parentElement); });
+  groups.forEach(g => {
+    if (g.closest('.zzz-media-confirm, .zzz-setctl')) return;
+    const opts = Array.from(g.children).filter(x => x.tagName === 'BUTTON' && !x.classList.contains('zzz-one-chg'));
+    if (opts.length < 3 || !opts.every(x => x._zzzO)) return;
+    const on = opts.filter(x => x.classList.contains('is-on')); if (on.length !== 1) { g.classList.remove('zzz-one'); return; }
+    if (!g._zzzOne) { g._zzzOne = true;
+      const ch = document.createElement('button'); ch.type = 'button'; ch.className = 'zzz16-btn zzz-one-chg'; ch.textContent = 'CHANGE ▾';
+      ch.addEventListener('click', (e) => { e.stopPropagation(); const op = !g.classList.contains('zzz-one-open'); g.classList.toggle('zzz-one-open', op); ch.textContent = op ? '▴' : 'CHANGE ▾'; });
+      g.appendChild(ch);
+      g.addEventListener('click', (e) => { const b = e.target.closest('button'); if (!b || b.classList.contains('zzz-one-chg') || !g.classList.contains('zzz-one-open')) return; setTimeout(() => { g.classList.remove('zzz-one-open'); ch.textContent = 'CHANGE ▾'; }, 250); });
+    }
+    g.classList.add('zzz-one');
+  });
+}
 function zzz_set_texts_full() { try { return localStorage.getItem('zzz_set_texts') === 'full'; } catch (e) { return false; } }
 function zzz_set_help_scan(ws) {
   ws.classList.toggle('zzz-set-short', !zzz_set_texts_full());
@@ -62761,6 +62786,7 @@ function zzz_set_help_scan(ws) {
           d.addEventListener('click', (e) => { e.stopPropagation(); e.preventDefault(); zzz6f2_show_toast((o.code || o.s) + ' · ' + o.name + ' · CKS SUBCONNECTOR C-' + String((ZZZ_SETCAT.find(c => c.kind === 'setup' && String(c.name).toUpperCase() === pn) || {}).code || '').replace(/^C-/, '') + ' › ' + (o.code || o.s), 'info', 4000); });
           zzz_bind_long_press ? (() => { try { zzz_bind_long_press(d, 600, () => zzz_setcat_open(o.s)); } catch (e) {} })() : null;
           btn.appendChild(d); }); }); } catch (e) {}
+    try { zzz_set_single_scan(ws); } catch (e) {}
 
     try { const memo = JSON.parse(localStorage.getItem('zzz_setcat_tab') || '{}'); let ch = false; const tabKey = (typeof zzz10_0ActiveTab !== 'undefined') ? zzz10_0ActiveTab : '';
       if (tabKey && tabKey !== 'control' && tabKey !== 'system') ws.querySelectorAll('[data-5s]').forEach(el => { const it = map.get(String(el.getAttribute('data-5s')).toUpperCase()); if (it && memo[it.s] !== tabKey) { memo[it.s] = tabKey; ch = true; } });
