@@ -61064,7 +61064,7 @@ function zzz2rws_queue_sync() {
   zzz2rws_sync_gold();
 })();
 
-const VERSO_BUILD = '2026-12-05 03:37';
+const VERSO_BUILD = '2026-12-05 03:45';
 
 const ZZZ_DEV_AUTO_UPDATE = true;
 let zzzDevAuSig = null, zzzDevAuAt = 0, zzzDevAuBusy = false;
@@ -69219,11 +69219,26 @@ function zzz_asr_unloop(text) {
   t = t.replace(/(\b[\p{L}\p{N}][^]{5,80}?)(?:[\s,;]+\1){2,}/gu, (m, a) => { loop += Math.max(1, Math.round(m.length / a.length) - 1); return a; });
   return { text: t.replace(/\s+/g, ' ').trim(), loop };
 }
+
+const ZZZ_VW_MAX = 400;
+function zzz_vw_all() { try { return JSON.parse(localStorage.getItem('zzz_vw') || '{}') || {}; } catch (e) { return {}; } }
+async function zzz_vw_get(id) {
+  try { const all = zzz_vw_all(); const b = all[id]; if (!b) return null; const m = await zzz_sf_meta(id); if (!m || !m.f || !m.f._fk) return null;
+    const u = zzz_sf_unb64(b.d); const pt = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: u.slice(0, 12), additionalData: new TextEncoder().encode('verso-vw:' + id) }, m.f._fk, u.slice(12));
+    return JSON.parse(new TextDecoder().decode(pt)); } catch (e) { return null; }
+}
+async function zzz_vw_put(id, patch) {
+  try { const m = await zzz_sf_meta(id); if (!m || !m.f || !m.f._fk) return; const cur = (await zzz_vw_get(id)) || {}; const o = Object.assign(cur, patch); if (patch.tr) o.tr = Object.assign({}, cur.tr || {}, patch.tr);
+    const all = zzz_vw_all(); all[id] = { t: Date.now(), d: zzz_sf_b64(await zzz_sf_enc(m.f._fk, new TextEncoder().encode(JSON.stringify(o)), 'verso-vw:' + id)) };
+    const ks = Object.keys(all); if (ks.length > ZZZ_VW_MAX) ks.sort((a, b) => (all[a].t || 0) - (all[b].t || 0)).slice(0, ks.length - ZZZ_VW_MAX).forEach(k => delete all[k]);
+    localStorage.setItem('zzz_vw', JSON.stringify(all)); } catch (e) {}
+}
 function zzz_asr_text(id, bytes, mime, hintIn) {
 
   const hint = hintIn != null ? hintIn : zzz_asr_lang_hint(), mk = id + '|' + hint;
   if (zzzAsr.memo.has(mk)) return Promise.resolve(zzzAsr.memo.get(mk));
-  const run = async () => {
+  const run0 = async () => { const kept = await zzz_vw_get(id); if (kept && kept.text) { const r = { text: kept.text, lang: kept.lang || '' }; zzzAsr.memo.set(mk, r); return r; } return null; };
+  const run = async () => { const k0 = await run0(); if (k0) return k0;
     zzzAsr.busy++; clearTimeout(zzzAsr.idle);
     try {
       try { zzz_mem_step('dictation'); } catch (e) {}
@@ -69247,15 +69262,16 @@ function zzz_asr_text(id, bytes, mime, hintIn) {
         else if (u.loop) r = { text: u.text, lang: r.lang, enh: 'cut' };
       }
       if (zzzAsr.memo.size > 200) zzzAsr.memo.clear();
-      zzzAsr.memo.set(mk, r); return r;
+      zzzAsr.memo.set(mk, r); try { if (r.text) zzz_vw_put(id, { text: r.text, lang: r.lang || '' }); } catch (e) {} return r;
     } finally { zzzAsr.busy--; zzz_asr_idle(); }
   };
   const p = zzzAsr.chain.then(run, run); zzzAsr.chain = p.catch(() => {}); return p;
 }
-async function zzz_asr_mine(r) {
+async function zzz_asr_mine(r, id) {
   let home = 'sk'; try { home = zzz16_home(); } catch (e) {}
   const from = r.lang || ''; if (!r.text || !from || from === home) return null;
-  try { if (!zzz23tr_can(from, home)) return null; return await zzz23tr_translate(r.text, from, home); } catch (e) { return null; }
+  if (id) { try { const k = await zzz_vw_get(id); if (k && k.tr && k.tr[home] && k.text === r.text) return k.tr[home]; } catch (e) {} }
+  try { if (!zzz23tr_can(from, home)) return null; const out = await zzz23tr_translate(r.text, from, home); if (id && out) { const o = {}; o[home] = out; zzz_vw_put(id, { tr: o }); } return out; } catch (e) { return null; }
 }
 
 function zzz_asr_mine_why(r, again) {
@@ -69301,14 +69317,16 @@ async function zzz_asr_show(chip, id, opt) {
   const box = document.createElement('span'); box.className = 'zzz-voice-txt'; box._zzzId = id; box._zzzAuto = !!opt.auto; box.textContent = '⏳ writing it down (offline)…';
   chip.parentNode.insertBefore(box, chip.nextSibling);
   let r;
-  try { const v = await zzz_voice_open(id); if (!v.f) throw new Error(v.why === 'key' ? ZZZ_SF_KEYMSG : 'not reachable'); r = await zzz_asr_text(id, v.bytes, v.f.mime, opt.tr ? '' : undefined); }
+  try { const kept = await zzz_vw_get(id);
+    if (kept && kept.text) r = { text: kept.text, lang: kept.lang || '' };
+    else { const v = await zzz_voice_open(id); if (!v.f) throw new Error(v.why === 'key' ? ZZZ_SF_KEYMSG : 'not reachable'); r = await zzz_asr_text(id, v.bytes, v.f.mime, opt.tr ? '' : undefined); } }
 
   catch (e) { if (opt.auto) { box._zzzAuto = false; box.textContent = '📝 words not written: ' + (String(e.message || e).indexOf('KEY') >= 0 ? String(e.message) : String(e.message || e).slice(0, 120)); return; } box.textContent = '📝 ' + (String(e.message || e).indexOf('KEY') >= 0 ? String(e.message) : 'Could not write it down: ' + String(e.message || e).slice(0, 120)); return; }
   if (!box.isConnected) return;
   box.textContent = '';
   const t = document.createElement('span'); t.textContent = r.text || '(no words heard)'; box.appendChild(t);
   let mineAuto = null;
-  if (opt.tr && r.text) { try { mineAuto = await zzz_asr_mine(r); } catch (e) {} if (mineAuto) { const tr0 = document.createElement('div'); tr0.className = 'zzz-voice-tr'; tr0.textContent = '⇄ ' + mineAuto; box.appendChild(tr0); }
+  if (opt.tr && r.text) { try { mineAuto = await zzz_asr_mine(r, id); } catch (e) {} if (mineAuto) { const tr0 = document.createElement('div'); tr0.className = 'zzz-voice-tr'; tr0.textContent = '⇄ ' + mineAuto; box.appendChild(tr0); }
     else { try { const w = zzz_asr_mine_why(r, () => { box.remove(); zzz_asr_show(chip, id, opt); }); if (w) box.appendChild(w); } catch (e) {} } }
 
   const n = document.createElement('div'); n.className = 'zzz-voice-note zzz-voice-src'; n.textContent = '🎤 ' + (r.lang ? r.lang.toUpperCase() + ' · ' : '') + ZZZ_ASR_MODEL.name + ' may mishear words'; box.appendChild(n);
@@ -69317,7 +69335,7 @@ async function zzz_asr_show(chip, id, opt) {
 async function zzz_voice_play_words(id, bytes, mime, key) {
   const way = zzz_voice_play_way(key); if (way === 'auth' || !zzz_asr_have()) return false;
   try { const r = await zzz_asr_text(id, bytes, mime, way === 'trans' ? '' : undefined); if (!r.text) return false;
-    if (way === 'trans') { const m = await zzz_asr_mine(r); if (m) return zzz16_speak(m) !== false; }
+    if (way === 'trans') { const m = await zzz_asr_mine(r, id); if (m) return zzz16_speak(m) !== false; }
     return zzz16_speak(r.text) !== false;
   } catch (e) { return false; }
 }
@@ -70269,7 +70287,7 @@ async function zzz_sf_meta(id) {
   if (!ck || ck.id !== r.ck_id) return { why: 'key' };
   zzz_sf_sync(r.entry_id, ck);
   try {
-    const fk = await crypto.subtle.importKey('raw', await zzz4r7_open_bytes(ck.key, r.fk, 'verso-sfk:' + r.entry_id + ':' + id), { name: 'AES-GCM' }, false, ['decrypt']);
+    const fk = await crypto.subtle.importKey('raw', await zzz4r7_open_bytes(ck.key, r.fk, 'verso-sfk:' + r.entry_id + ':' + id), { name: 'AES-GCM' }, false, ['decrypt', 'encrypt']);
     const m = JSON.parse(new TextDecoder().decode(await zzz4r7_open_bytes(fk, r.meta, 'verso-sfm:' + id)));
     const f = { id, user: '', name: String(m.name || 'file'), mime: m.mime || '', cat: m.cat || zzz_files_cat(m.name, m.mime), size: m.size || r.size, w: m.w || 0, h: m.h || 0, at: Date.parse(r.created_at) || 0, src: 'shared', entry: r.entry_id, owner: r.owner, trash: !!r.trashed, _fk: fk, tag: String(m.tag || '').slice(0, 40), tags: Array.isArray(m.tags) ? m.tags.slice(0, 8).map(x => String(x).slice(0, 30)) : [] };
     return (zzzShared.meta[id] = { f });
