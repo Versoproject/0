@@ -61089,7 +61089,7 @@ function zzz2rws_queue_sync() {
   zzz2rws_sync_gold();
 })();
 
-const VERSO_BUILD = '2026-12-05 04:13';
+const VERSO_BUILD = '2026-12-05 13:23';
 
 const ZZZ_DEV_AUTO_UPDATE = true;
 let zzzDevAuSig = null, zzzDevAuAt = 0, zzzDevAuBusy = false;
@@ -63365,7 +63365,7 @@ async function zzz_varch_all(q) {
 }
 async function zzz_varch_build(limMb, step) {
   const me = zzz10v1_normalize(zzz0r1_get_current_username() || ''); if (!me) throw new Error('login');
-  const F = 'entry_id, entry_date, username, fields_json, entry_status, updated_at', N = 'id, entry_key, username, note_text, note_name, note_number, created_at, is_private, note_to';
+  const F = 'entry_id, entry_date, username, fields_json, entry_status, updated_at', N = 'id, entry_key, username, note_text, note_name, note_number, note_part, created_at, is_private, note_to';
   step('records…'); const own = await zzz_varch_all(() => sb.from('verso_entries').select(F).eq('username', me).order('entry_id', { ascending: true }));
   step('messages…'); const myNotes = await zzz_varch_all(() => sb.from('verso_chat_notes').select(N).eq('username', me).order('created_at', { ascending: true }));
   const ownIds = own.map((e) => String(e.entry_id)), notesBy = {};
@@ -63373,9 +63373,16 @@ async function zzz_varch_build(limMb, step) {
     const part = ownIds.slice(i, i + 150); const ns = await zzz_varch_all(() => sb.from('verso_chat_notes').select(N).in('entry_key', part).order('created_at', { ascending: true }));
     ns.forEach((n) => { (notesBy[n.entry_key] = notesBy[n.entry_key] || []).push(n); }); }
   myNotes.forEach((n) => { if (ownIds.indexOf(String(n.entry_key)) < 0) (notesBy[n.entry_key] = notesBy[n.entry_key] || []).push(n); });
+  const histBy = {};
+  const H = 'id, at, actor, table_name, entry_key, row_key, action, old_state, new_state, origin, device';
+  for (let i = 0; i < ownIds.length; i += 150) { step('history ' + Math.min(i + 150, ownIds.length) + ' / ' + ownIds.length + '…');
+    try { const hs = await zzz_varch_all(() => sb.from('verso_history').select(H).in('entry_key', ownIds.slice(i, i + 150)).order('id', { ascending: true }));
+      hs.forEach((h) => { (histBy[h.entry_key] = histBy[h.entry_key] || []).push(h); }); } catch (e) {} }
+  try { const mine = await zzz_varch_all(() => sb.from('verso_history').select(H).eq('actor', me).order('id', { ascending: true }));
+    mine.forEach((h) => { if (h.entry_key && ownIds.indexOf(String(h.entry_key)) < 0) (histBy[h.entry_key] = histBy[h.entry_key] || []).push(h); }); } catch (e) {}
   step('files of this device…'); let cat = []; try { cat = (await zzz_files_load()).filter((f) => !f.trash && !f.newer); } catch (e) {}
   const byId = {}; cat.forEach((f) => { byId[f.id] = f; });
-  const cap = limMb * 1048576; let used = 0; const left = []; const counts = { records: 0, messages: 0, files: 0, files_in: 0, settings: 0 }; const placed = new Set();
+  const cap = limMb * 1048576; let used = 0; const left = []; const counts = { records: 0, messages: 0, notes: 0, history: 0, files: 0, files_in: 0, settings: 0 }; const placed = new Set();
   const fileItem = async (f, mark) => {
     counts.files++; placed.add(f.id); const it = { name: mark + ' · ' + zzz_varch_safe(f.name), file: { mime: f.mime || '', size: f.size || 0, cat: f.cat || '', id: f.id } };
     if (f.src === 'link') { it.file.why = 'a link: ' + String(f.url || '').slice(0, 300); return it; }
@@ -63385,7 +63392,7 @@ async function zzz_varch_build(limMb, step) {
     return it;
   };
   const LBL = {}; try { (ZZZ_FULL_DISPLAY_FIELDS || []).forEach((x) => { if (x.key) LBL[x.key] = x.label; }); } catch (e) {}
-  const folders = []; const keys = ownIds.concat(Object.keys(notesBy).filter((k) => ownIds.indexOf(k) < 0));
+  const folders = []; const keys = ownIds.concat(Object.keys(notesBy).filter((k) => ownIds.indexOf(k) < 0)); Object.keys(histBy).forEach((k) => { if (keys.indexOf(k) < 0) keys.push(k); });
   for (let i = 0; i < keys.length; i++) {
     const en = keys[i]; if (i % 20 === 0) step('folders ' + (i + 1) + ' / ' + keys.length + '…');
     const e = own.find((x) => String(x.entry_id) === en); let f = {}; try { f = e ? (typeof e.fields_json === 'string' ? JSON.parse(e.fields_json) : (e.fields_json || {})) : {}; if (typeof f === 'string') f = JSON.parse(f); } catch (er) { f = {}; }
@@ -63395,16 +63402,24 @@ async function zzz_varch_build(limMb, step) {
       const lines = ['ENTRY NUMBER: ' + en, 'OWNER: ' + e.username, 'DATE: ' + (e.entry_date || ''), 'STATUS: ' + (e.entry_status || ''), 'UPDATED: ' + (e.updated_at || ''), ''];
       Object.keys(f).sort().forEach((k) => { const v = f[k]; if (v === '' || v === null || v === undefined) return; lines.push((LBL[k] || k) + ': ' + (typeof v === 'string' ? v : JSON.stringify(v))); });
       node.items.push({ name: '_RECORD.txt', text: lines.join('\n') }); }
-    const chats = {}, ack = [];
+    const chats = {}, ack = [], notes = [];
     for (const n of (notesBy[en] || [])) {
       const txt = String(n.note_text || ''); if (/^credits:/i.test(txt)) { ack.push(zzz_varch_when(n.created_at) + ' · ' + n.username + ' · ' + txt); continue; }
-      counts.messages++; const chat = zzz_varch_safe(n.note_name || 'chat'); const c = chats[chat] = chats[chat] || [];
-      const mark = zzz_varch_when(n.created_at) + ' · #' + (n.note_number || n.id) + ' · ' + zzz_varch_safe(n.username);
-      c.push({ name: mark + '.txt', text: '#' + (n.note_number || n.id) + ' · ' + n.username + (n.note_to ? ' → ' + n.note_to : '') + ' · ' + n.created_at + (n.is_private ? ' · PRIVATE' : '') + '\n\n' + txt });
+      const part = String(n.note_part || ''), num = '#' + (n.note_number || n.id) + (part ? '-' + part : '');
+      const mark = zzz_varch_when(n.created_at) + ' · ' + num + ' · ' + zzz_varch_safe(n.username);
+      const body = num + ' · ' + n.username + (n.note_to ? ' → ' + n.note_to : '') + ' · ' + n.created_at + (n.is_private ? ' · PRIVATE' : '') + (part ? ' · refines #' + n.note_number + (n.note_name ? ' (chat ' + n.note_name + ')' : '') : '') + '\n\n' + txt;
+      let c; if (part) { counts.notes++; c = notes; } else { counts.messages++; const chat = zzz_varch_safe(n.note_name || 'chat'); c = chats[chat] = chats[chat] || []; }
+      c.push({ name: mark + '.txt', text: body });
       const ids = []; txt.replace(/verso:file=([A-Za-z0-9]{6,32})/g, (m, id) => { ids.push(id); return m; });
       for (const id of ids) { if (byId[id]) c.push(await fileItem(byId[id], mark)); else c.push({ name: mark + ' · file ' + id, file: { why: 'not on this device' } }); }
     }
     const subs = { name: 'SUBS', items: [], sub: Object.keys(chats).sort().map((k) => ({ name: k, items: chats[k], sub: [] })) }; if (subs.sub.length) node.sub.push(subs);
+    if (notes.length) node.sub.push({ name: 'NOTES', items: notes, sub: [] });
+    const hist = histBy[en] || [];
+    if (hist.length) { counts.history += hist.length;
+      const cut = (v) => { if (v === null || v === undefined) return ''; const t = typeof v === 'string' ? v : JSON.stringify(v); return t.length > 20000 ? t.slice(0, 20000) + ' …' : t; };
+      node.sub.push({ name: 'HISTORY', sub: [], items: hist.map((h) => ({ name: zzz_varch_when(h.at) + ' · ' + zzz_varch_safe(h.action) + ' · ' + zzz_varch_safe(h.table_name === 'verso_entries' ? 'record' : h.table_name === 'verso_chat_notes' ? 'line ' + (h.row_key || '') : h.table_name) + ' · ' + zzz_varch_safe(h.actor) + '.txt',
+        text: 'WHEN: ' + h.at + '\nWHO: ' + h.actor + '\nWHAT: ' + h.action + ' · ' + h.table_name + (h.row_key ? ' · ' + h.row_key : '') + (h.origin ? '\nFROM: ' + h.origin : '') + (h.device ? '\nDEVICE: ' + h.device : '') + '\n\nBEFORE:\n' + cut(h.old_state) + '\n\nAFTER:\n' + cut(h.new_state) })) }); }
     const loose = cat.filter((x) => !placed.has(x.id) && ((x.shared || []).map(String).indexOf(en) >= 0 || String(x.board || '') === en));
     if (loose.length) { const fl = { name: 'FILES', items: [], sub: [] }; for (const x of loose) fl.items.push(await fileItem(x, zzz_varch_when(x.at))); node.sub.push(fl); }
     if (ack.length) node.items.push({ name: 'ACK.txt', text: ack.join('\n') });
@@ -63415,10 +63430,15 @@ async function zzz_varch_build(limMb, step) {
   step('settings…'); const settings = []; try {
     const snap = zzz_dev_snapshot(), info = {}; (ZZZ_DEV_SET_INFO || []).forEach((r) => { info[r[0]] = r[1]; });
     const dev = { name: zzz_varch_safe(localStorage.getItem('zzz_dev_own_name') || 'this device'), items: [], sub: [] };
-    Object.keys(snap).sort().forEach((k) => { counts.settings++; dev.items.push({ name: zzz_varch_safe(info[k] || k) + '.txt', text: (info[k] ? info[k] + '\n' : '') + 'key: ' + k + '\nvalue: ' + snap[k] }); });
+    const cat = {}; try { (ZZZ_SETCAT || []).forEach((x) => { if (x.store) cat[x.store] = x; }); } catch (e) {}
+    const areas = {};
+    Object.keys(snap).sort().forEach((k) => { counts.settings++; const c = cat[k] || null, area = zzz_varch_safe(c ? c.area : 'OTHER');
+      (areas[area] = areas[area] || []).push({ name: (c ? c.code + ' · ' : '') + zzz_varch_safe((c && c.name) || info[k] || k) + '.txt',
+        text: (c ? c.code + ' · ' + c.name + '\n' + c.link + '\n' : '') + (info[k] ? info[k] + '\n' : '') + 'key: ' + k + '\nvalue: ' + snap[k] }); });
+    dev.sub = Object.keys(areas).sort().map((a) => ({ name: a, items: areas[a], sub: [] }));
     settings.push(dev);
   } catch (e) {}
-  return { v: 1, kind: 'verso-archive-part', layout: 'EN › SUBS › chat name · one file per message · files next to their message · SETTINGS › device', user: me, made: new Date().toISOString(),
+  return { v: 1, kind: 'verso-archive-part', layout: 'EN › SUBS › chat name (one file per message, files next to it) · NOTES · HISTORY · ACK · FILES · SETTINGS › device › AREA › S-n', user: me, made: new Date().toISOString(),
     files_limit_mb: limMb, counts, left_out: left.slice(0, 500), folders, settings };
 }
 async function zzz_varch_seal(part, pw) {
@@ -63436,7 +63456,7 @@ function zzz_varch_open() {
   const x = document.createElement('button'); x.type = 'button'; x.className = 'zzz-media-btn'; x.textContent = '✕'; x.style.cssText = 'float:right'; x.addEventListener('click', close); b.appendChild(x);
   const t = document.createElement('div'); t.className = 'zzzfin-mv-title'; t.textContent = '📦 VERSO PART OF MY ARCHIVE'; b.appendChild(t);
   const s = document.createElement('div'); s.className = 'zzz-media-diss-s';
-  s.textContent = 'Everything of yours in Verso as folders: every record you own = a folder (its cells in _RECORD.txt), SUBS › chat name = one text file per message, files next to their message (same date and #number), ACK, FILES; records of others = only your own messages; SETTINGS of this device. Made here, locked with your ARCHIVE PASSWORD (the same as in Overse › MY ARCHIVE), then add the file there: ＋ ADD THE VERSO PART. Fields with * are required.';
+  s.textContent = 'Everything of yours in Verso as folders: every record you own = a folder (its cells in _RECORD.txt), SUBS › chat name = one text file per message, files next to their message (same date and #number), NOTES (refinements #n-a …), HISTORY (its changes), ACK, FILES; records of others = only your own messages and steps; SETTINGS of this device by area with their S numbers. Made here, locked with your ARCHIVE PASSWORD (the same as in Overse › MY ARCHIVE), then add the file there: ＋ ADD THE VERSO PART. Fields with * are required.';
   b.appendChild(s);
   const mk = (lab, ph) => { const l = document.createElement('div'); l.className = 'zzz10m5-txt'; l.innerHTML = ''; l.textContent = lab + ' '; const st = document.createElement('span'); st.textContent = '*'; st.style.color = '#e5484d'; l.appendChild(st);
     const i = document.createElement('input'); i.type = 'password'; i.autocomplete = 'off'; i.placeholder = ph; i.className = 'zzz10m5-in'; i.style.cssText = 'width:100%;box-sizing:border-box;margin:4px 0 8px';
@@ -63460,7 +63480,7 @@ function zzz_varch_open() {
       say('Locking with your archive password…'); const txt = await zzz_varch_seal(part, pw.value); pw.value = ''; pw2.value = '';
       const nm = part.user + '-verso-part-' + part.made.slice(0, 10) + '.verso-part';
       const u = URL.createObjectURL(new Blob([txt], { type: 'application/octet-stream' })); const a = document.createElement('a'); a.href = u; a.download = nm; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(u), 60000);
-      const c = part.counts; say('✓ ' + nm + ' saved: ' + c.records + ' records · ' + c.messages + ' messages · ' + c.files_in + ' / ' + c.files + ' files inside · ' + c.settings + ' settings' + (part.left_out.length ? ' · ' + part.left_out.length + ' file(s) over the limit (listed, not inside)' : '') + '. Now: Overse › MY ARCHIVE › ＋ ADD THE VERSO PART.', true);
+      const c = part.counts; say('✓ ' + nm + ' saved: ' + c.records + ' records · ' + c.messages + ' messages · ' + c.notes + ' notes · ' + c.history + ' history steps · ' + c.files_in + ' / ' + c.files + ' files inside · ' + c.settings + ' settings' + (part.left_out.length ? ' · ' + part.left_out.length + ' file(s) over the limit (listed, not inside)' : '') + '. Now: Overse › MY ARCHIVE › ＋ ADD THE VERSO PART.', true);
     } catch (e) { say(e && e.message === 'login' ? 'Log in first.' : 'The Verso part could not be made - try again (or choose fewer files).', false); }
     busy = false; go.disabled = false;
   });
