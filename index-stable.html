@@ -2862,6 +2862,13 @@ body{margin:0;color:#fff;font-family:sans-serif;}
     font-size: 10px;
     cursor: pointer;
   }
+  
+  .zzz1-quickchip-addwrap { display: inline-flex; align-items: center; position: relative; }
+  .zzz1-quickchip-addwrap .zzz1-quickchip-input { padding-right: 30px; }
+  .zzz1-quickchip-addx { position: absolute; right: 4px; top: 50%; transform: translateY(-50%); width: 24px; height: 24px; border-radius: 12px; border: 1px solid #999; background: #fff; color: #171717; font-size: 12px; line-height: 1; padding: 0; cursor: pointer; }
+  .zzz1-quickchip { position: relative; overflow: hidden; }
+  .zzz1-quickchip.is-holding::after { content: ''; position: absolute; inset: 0; background: rgba(220, 38, 38, 0.55); transform-origin: left; animation: zzz1qcHold 3s linear forwards; pointer-events: none; }
+  @keyframes zzz1qcHold { from { transform: scaleX(0); } to { transform: scaleX(1); } }
   .zzz1-quickchip-close {
     border: none;
     background: none;
@@ -15934,23 +15941,20 @@ function zzz1_build_quickchips_row(getVal, setVal, fixedValues = []) {
         btn.onclick = () => zzz6f2_show_toast(btn.title, 'warn');
       } else
       btn.onclick = () => {
+        if (btn._zzzHeld) { btn._zzzHeld = false; return; }
         const current = getVal();
         setVal(current ? (current + '\n' + text) : text);
       };
       chip.appendChild(btn);
-      const closeBtn = document.createElement('button');
-      closeBtn.type = 'button';
-      closeBtn.className = 'zzz1-quickchip-close';
-      closeBtn.textContent = '×';
-      closeBtn.setAttribute('aria-label', 'Remove chip');
-      closeBtn.onclick = async (e) => {
-        e.stopPropagation();
-        hasLocalEdit = true;
-        myChips.splice(idx, 1);
-        renderChips();
-        await zzz1_save_my_quickchips(myChips);
-      };
-      chip.appendChild(closeBtn);
+
+      btn.title = (btn.title ? btn.title + ' · ' : '') + 'Tap = into the chat line · hold 3 s = remove the chip';
+      let hT = 0;
+      const stop = () => { clearTimeout(hT); chip.classList.remove('is-holding'); };
+      btn.addEventListener('pointerdown', () => { stop(); chip.classList.add('is-holding');
+        hT = setTimeout(async () => { chip.classList.remove('is-holding'); btn._zzzHeld = true; try { navigator.vibrate && navigator.vibrate(25); } catch (er) {}
+          hasLocalEdit = true; myChips.splice(idx, 1); renderChips(); zzz6f2_show_toast('Chip „' + text + '“ removed.', 'info', 1800); await zzz1_save_my_quickchips(myChips); }, 3000); });
+      ['pointerup', 'pointerleave', 'pointercancel'].forEach(ev => btn.addEventListener(ev, stop));
+      btn.addEventListener('contextmenu', (e) => e.preventDefault());
       row.insertBefore(chip, addBtn);
     });
   }
@@ -15966,7 +15970,7 @@ function zzz1_build_quickchips_row(getVal, setVal, fixedValues = []) {
       if (committed) return;
       committed = true;
       const val = input.value.trim();
-      if (input.parentNode === row) row.replaceChild(addBtn, input);
+      { const w = input.parentNode && input.parentNode.classList.contains('zzz1-quickchip-addwrap') ? input.parentNode : input; if (w.parentNode === row) row.replaceChild(addBtn, w); }
       if (val && typeof zzz14pt_is_task_chip_name === 'function' && zzz14pt_is_task_chip_name(val)) {
         zzz6f2_show_toast(`"${val}" is already a task chip of this project (COMM SETUP > PROJECT TASKS) - pick another name.`, 'warn');
         renderChips();
@@ -15981,9 +15985,16 @@ function zzz1_build_quickchips_row(getVal, setVal, fixedValues = []) {
         renderChips();
       }
     };
-    input.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); commit(); } });
+    input.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); commit(); } if (e.key === 'Escape') { e.preventDefault(); cancel(); } });
     input.addEventListener('blur', commit);
-    addBtn.replaceWith(input);
+
+    const wrap = document.createElement('span'); wrap.className = 'zzz1-quickchip-addwrap';
+    const cx = document.createElement('button'); cx.type = 'button'; cx.className = 'zzz1-quickchip-addx'; cx.textContent = '✕'; cx.title = 'Cancel - no new chip'; cx.setAttribute('aria-label', cx.title);
+    const cancel = () => { committed = true; if (wrap.parentNode === row) row.replaceChild(addBtn, wrap); renderChips(); };
+    cx.addEventListener('pointerdown', (e) => e.preventDefault());
+    cx.addEventListener('click', (e) => { e.stopPropagation(); cancel(); });
+    wrap.appendChild(input); wrap.appendChild(cx);
+    addBtn.replaceWith(wrap);
     input.focus();
   };
 
@@ -61007,7 +61018,7 @@ function zzz2rws_queue_sync() {
   zzz2rws_sync_gold();
 })();
 
-const VERSO_BUILD = '2026-12-05 02:38';
+const VERSO_BUILD = '2026-12-05 02:42';
 
 const ZZZ_DEV_AUTO_UPDATE = true;
 let zzzDevAuSig = null, zzzDevAuAt = 0, zzzDevAuBusy = false;
@@ -69549,7 +69560,10 @@ const ZZZ_CHAT_ATT_SIZES = [['small', 'SMALL'], ['medium', 'MEDIUM'], ['large', 
 const zzzChatAtt = { urls: new Map(), io: null };
 function zzz_chat_att_full(f) {
   const k = f.id; if (zzzChatAtt.urls.has(k)) { const u = zzzChatAtt.urls.get(k); zzzChatAtt.urls.delete(k); zzzChatAtt.urls.set(k, u); return Promise.resolve(u); }
-  return zzz_files_bytes(f, false).then(b => { if (!b) return ''; const u = URL.createObjectURL(new Blob([b], { type: f.mime || 'image/webp' })); zzzChatAtt.urls.set(k, u);
+
+  const get = f.cat === 'ink' ? zzz_ink_doc(f).then(d => zzz_ink_render(d, 1200)).then(c => new Promise(ok => c.toBlob(ok, 'image/webp', 0.9))).then(bl => bl || null)
+    : zzz_files_bytes(f, false).then(b => b ? new Blob([b], { type: f.mime || 'image/webp' }) : null);
+  return get.then(bl => { if (!bl) return ''; const u = URL.createObjectURL(bl); zzzChatAtt.urls.set(k, u);
     while (zzzChatAtt.urls.size > 24) { const [ok, ou] = zzzChatAtt.urls.entries().next().value; zzzChatAtt.urls.delete(ok); try { URL.revokeObjectURL(ou); } catch (e) {} }
     return u; });
 }
@@ -69581,6 +69595,7 @@ function zzz_chat_att_preview(chip, f, open) {
     (full ? zzz_chat_att_full(f) : zzz_files_thumb(f)).then(u => {
       if (!u && full) return zzz_files_thumb(f); return u; }).then(u => {
       if (!u || !box.isConnected) return; const im = document.createElement('img'); im.alt = f.name; im.decoding = 'async'; im.src = u;
+      im.onerror = () => { if (im._zzzThumb) return; im._zzzThumb = true; zzz_files_thumb(f).then(t => { if (t) im.src = t; }).catch(() => {}); };
       im.onload = () => { pic.textContent = ''; pic.appendChild(im); if (f.cat === 'video') { const pl = document.createElement('span'); pl.className = 'zzz-chat-att-play'; pl.textContent = '▶'; pic.appendChild(pl); } };
     }).catch(() => {});
   };
@@ -69596,7 +69611,7 @@ function zzz_chat_att_rows(host, onChange) {
   const a = line('ATTACHMENTS:');
   chip(a, '🖼 SHOW', p.show, () => zzz_chat_att_set({ show: true }), 'Pictures, drawings and videos show right in the chat');
   chip(a, '📎 CHIP ONLY', !p.show, () => zzz_chat_att_set({ show: false }), 'Only the 👁 OPEN chip, no picture');
-  const s = line('SIZE:');
+  const s = line('ATTACHMENT SIZE:');
   ZZZ_CHAT_ATT_SIZES.forEach(([k, l]) => chip(s, l, p.size === k, () => zzz_chat_att_set({ size: k }), k === 'small' ? 'Small pictures - best overview' : k === 'medium' ? 'Medium pictures' : k === 'large' ? 'As big as the chat screen (without the COMMUNICATION bar, SHOW line and chatnote line)' : 'As big as the Verso copy (never wider than the chat)'));
 }
 
