@@ -61089,7 +61089,7 @@ function zzz2rws_queue_sync() {
   zzz2rws_sync_gold();
 })();
 
-const VERSO_BUILD = '2026-12-05 16:55';
+const VERSO_BUILD = '2026-12-05 17:06';
 
 const ZZZ_DEV_AUTO_UPDATE = true;
 let zzzDevAuSig = null, zzzDevAuAt = 0, zzzDevAuBusy = false;
@@ -63365,7 +63365,7 @@ async function zzz_varch_all(q) {
   const out = []; for (let from = 0; from < 200000; from += 1000) { const { data, error } = await q().range(from, from + 999); if (error) throw error; out.push(...(data || [])); if (!data || data.length < 1000) break; }
   return out;
 }
-async function zzz_varch_build(step) {
+async function zzz_varch_build(step, sink) {
   const me = zzz10v1_normalize(zzz0r1_get_current_username() || ''); if (!me) throw new Error('login');
   const F = 'entry_id, entry_date, username, fields_json, entry_status, updated_at', N = 'id, entry_key, username, note_text, note_name, note_number, note_part, created_at, is_private, note_to';
   step('records…'); const own = await zzz_varch_all(() => sb.from('verso_entries').select(F).eq('username', me).order('entry_id', { ascending: true }));
@@ -63391,7 +63391,9 @@ async function zzz_varch_build(step) {
   const fileItem = async (f, mark) => {
     counts.files++; placed.add(f.id); const it = { name: mark + ' · ' + zzz_varch_safe(f.name), file: { mime: f.mime || '', size: f.size || 0, cat: f.cat || '', id: f.id } };
     if (f.src === 'link') { it.file.why = 'a link: ' + String(f.url || '').slice(0, 300); return it; }
-    try { const b = await zzz_files_bytes(f, false); if (b) { it.file.b64 = zzz_varch_b64(b); used += b.length; counts.files_in++; } else it.file.why = 'not on this device'; } catch (e) { it.file.why = 'not on this device'; }
+    try { const b = await zzz_files_bytes(f, false);
+      if (b) { if (sink) { it.file.pieces = await sink(b); it.file.size = b.length; } else it.file.b64 = zzz_varch_b64(b); used += b.length; counts.files_in++; }
+      else it.file.why = 'not on this device'; } catch (e) { it.file.why = it.file.why || 'not on this device'; }
     return it;
   };
   const LBL = {}; try { (ZZZ_FULL_DISPLAY_FIELDS || []).forEach((x) => { if (x.key) LBL[x.key] = x.label; }); } catch (e) {}
@@ -63452,6 +63454,41 @@ async function zzz_varch_build(step) {
   return { v: 1, kind: 'verso-archive-part', layout: 'EN › SUBS › chat name (one file per message, files next to it) · NOTES · HISTORY · ACK · FILES · SETTINGS › device › AREA › S-n', user: me, made: new Date().toISOString(),
     counts, left_out: left.slice(0, 500), folders, settings };
 }
+
+async function zzz_varch_keys(pw, user) {
+  const te = new TextEncoder(); const k = await crypto.subtle.importKey('raw', te.encode(pw), 'PBKDF2', false, ['deriveBits']);
+  const base = new Uint8Array(await crypto.subtle.deriveBits({ name: 'PBKDF2', salt: te.encode('overse-archive-items:v1:' + user), iterations: 600000, hash: 'SHA-256' }, k, 256));
+  const d = async (t) => new Uint8Array(await crypto.subtle.digest('SHA-256', new Uint8Array([...te.encode(t), ...base])));
+  const hm = async (raw) => crypto.subtle.importKey('raw', raw, { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
+  const itemRaw = await d('item');
+  return { user, itemRaw, item: await crypto.subtle.importKey('raw', itemRaw, 'AES-GCM', false, ['encrypt']), name: await hm(await d('name')), iv: await hm(await d('iv')) };
+}
+async function zzz_varch_seal_piece(keys, bytes) {
+  const sha = new Uint8Array(await crypto.subtle.digest('SHA-256', bytes)); const hx = (u) => Array.from(u).map((x) => x.toString(16).padStart(2, '0')).join('');
+  const n = hx(new Uint8Array(await crypto.subtle.sign('HMAC', keys.name, sha))), iv = new Uint8Array(await crypto.subtle.sign('HMAC', keys.iv, sha)).slice(0, 12);
+  const ct = new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-GCM', iv, additionalData: new TextEncoder().encode('overse-archive-piece:v1:' + keys.user) }, keys.item, bytes));
+  return { n, iv: zzz_varch_b64(iv), ct };
+}
+function zzz_varch_sender(keys, tok, say) {
+  const url = String(tok.base).replace(/overse-module\/.*$/, 'overse-module'); const q = []; const st = { sent: 0, had: 0, bytes: 0, total: 0 };
+  const call = async (body) => { const r = await fetch(url, { method: 'POST', cache: 'no-store', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(Object.assign({ moduleToken: tok.token }, body)) }); return r.json().catch(() => null); };
+  const flush = async () => {
+    while (q.length) { const batch = q.splice(0, 20);
+      const r = await call({ action: 'arc_put', pieces: batch.map((p) => ({ name: p.n, size: p.ct.length + 64 })) }); if (!r || !r.ok) throw new Error(r && r.reason === 'quota' ? 'quota' : 'stopped');
+      st.had += (r.have || []).length; const done = [];
+      for (const u of (r.put || [])) { const p = batch.find((x) => x.n === u.name); if (!p) continue;
+        if (!u.exists) { const x = await fetch(u.url, { method: 'PUT', headers: { 'Content-Type': 'application/octet-stream', 'x-upsert': 'false' }, body: p.ct }); if (!x.ok) throw new Error('stopped'); }
+        done.push({ name: p.n, size: p.ct.length }); st.sent++; }
+      if (done.length) { const d = await call({ action: 'arc_done', pieces: done }); if (!d || !d.ok) throw new Error('stopped'); }
+      say('Sending to Overse: ' + st.total + ' pieces so far (' + st.had + ' already there)…'); }
+  };
+  const seen = new Set();
+  return { st, call, flush,
+    sink: async (bytes) => { const refs = []; const P = 4 * 1048576;
+      for (let i = 0; i < Math.max(bytes.length, 1); i += P) { const p = await zzz_varch_seal_piece(keys, bytes.subarray(i, i + P)); refs.push({ n: p.n, iv: p.iv }); st.bytes += p.ct.length;
+        if (!seen.has(p.n)) { seen.add(p.n); st.total++; q.push(p); if (q.length >= 20) await flush(); } }
+      return refs; } };
+}
 async function zzz_varch_seal(part, pw) {
   const te = new TextEncoder(), salt = crypto.getRandomValues(new Uint8Array(16)), iv = crypto.getRandomValues(new Uint8Array(12));
   const base = await crypto.subtle.importKey('raw', te.encode(pw), 'PBKDF2', false, ['deriveBits']);
@@ -63467,7 +63504,7 @@ function zzz_varch_open() {
   const x = document.createElement('button'); x.type = 'button'; x.className = 'zzz-media-btn'; x.textContent = '✕'; x.style.cssText = 'float:right'; x.addEventListener('click', close); b.appendChild(x);
   const t = document.createElement('div'); t.className = 'zzzfin-mv-title'; t.textContent = '📦 VERSO PART OF MY ARCHIVE'; b.appendChild(t);
   const s = document.createElement('div'); s.className = 'zzz-media-diss-s';
-  s.textContent = 'Everything of yours in Verso as folders: every record you own = a folder (its cells in _RECORD.txt), SUBS › chat name = one text file per message, files next to their message (same date and #number), NOTES (refinements #n-a …), HISTORY (its changes), ACK, FILES; records of others = only your own messages and steps; SETTINGS of this device by area with their S numbers. Made here, locked with your ARCHIVE PASSWORD (the same as in Overse › MY ARCHIVE), then add the file there: ＋ ADD THE VERSO PART. Fields with * are required.';
+  s.textContent = 'Everything of yours in Verso as folders: every record you own = a folder (its cells in _RECORD.txt), SUBS › chat name = one text file per message, files next to their message (same date and #number), NOTES (refinements #n-a …), HISTORY (its changes), ACK, FILES; records of others = only your own messages and steps; SETTINGS of this device by area with their S numbers. Made here, locked with your ARCHIVE PASSWORD (the same as in Overse › MY ARCHIVE). ⇪ SEND puts it into Overse piece by piece (a break goes on where it stopped, later only changes); then Overse › MY ARCHIVE › ⇩ TAKE MY VERSO PART FROM Overse. Fields with * are required.';
   b.appendChild(s);
   const mk = (lab, ph) => { const l = document.createElement('div'); l.className = 'zzz10m5-txt'; l.innerHTML = ''; l.textContent = lab + ' '; const st = document.createElement('span'); st.textContent = '*'; st.style.color = '#e5484d'; l.appendChild(st);
     const i = document.createElement('input'); i.type = 'password'; i.autocomplete = 'off'; i.placeholder = ph; i.className = 'zzz10m5-in'; i.style.cssText = 'width:100%;box-sizing:border-box;margin:4px 0 8px';
@@ -63476,12 +63513,37 @@ function zzz_varch_open() {
   const ll = document.createElement('div'); ll.className = 'zzz10m5-txt'; ll.textContent = 'All files of this device go in (no file limit - only the total archive in Overse has a limit).'; b.appendChild(ll);
   const msg = document.createElement('div'); msg.className = 'zzz10m5-msg'; msg.style.cssText = 'margin:6px 0;padding:6px;border-radius:8px;display:none'; b.appendChild(msg);
   const say = (txt, ok) => { msg.style.display = 'block'; msg.textContent = txt; msg.style.color = ok === true ? '#7fcf83' : ok === false ? '#ff8a8a' : '#ddd'; msg.style.border = '1px solid ' + (ok === true ? '#2e7d32' : ok === false ? '#e5484d' : '#444'); };
-  const go = document.createElement('button'); go.type = 'button'; go.className = 'zzz-media-btn is-on'; go.textContent = '📦 MAKE + DOWNLOAD THE VERSO PART'; b.appendChild(go);
+  const send = document.createElement('button'); send.type = 'button'; send.className = 'zzz-media-btn is-on'; send.textContent = '⇪ SEND MY VERSO PART TO Overse'; b.appendChild(send);
+  const go = document.createElement('button'); go.type = 'button'; go.className = 'zzz-media-btn'; go.style.marginTop = '6px'; go.textContent = '📦 OR: MAKE + DOWNLOAD A FILE (offline)'; b.appendChild(go);
+  send.addEventListener('click', async () => {
+    pw.style.borderColor = ''; pw2.style.borderColor = '';
+    if (pw.value.length < 12) { pw.style.borderColor = '#e5484d'; return say('The archive password needs 12 characters or more.', false); }
+    if (pw.value !== pw2.value) { pw2.style.borderColor = '#e5484d'; return say('The two archive passwords are not the same.', false); }
+    busy = true; send.disabled = true; go.disabled = true; say('✓ Started - Verso is asking Overse for the archive door…');
+    try {
+      const me = zzz10v1_normalize(zzz0r1_get_current_username() || ''); const tok = await zzz_mod_token('verso-archive'); if (!tok) throw new Error('door');
+      const keys = await zzz_varch_keys(pw.value, me); pw.value = ''; pw2.value = '';
+      const snd = zzz_varch_sender(keys, tok, (t) => say(t));
+      const part = await zzz_varch_build((t2) => say('Collecting: ' + t2), snd.sink);
+      for (let i = 0; i < part.folders.length; i++) { const t = new TextEncoder().encode(JSON.stringify(part.folders[i]));
+        if (t.length > 65536) part.folders[i] = { name: part.folders[i].name, ref: await snd.sink(t), size: t.length }; }
+      await snd.flush();
+      const iv = crypto.getRandomValues(new Uint8Array(12)); const ik = await crypto.subtle.importKey('raw', keys.itemRaw, 'AES-GCM', false, ['encrypt']);
+      const ct = new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-GCM', iv, additionalData: new TextEncoder().encode('verso-archive-part:v2:' + me) }, ik, new TextEncoder().encode(JSON.stringify(part))));
+      const man = JSON.stringify({ v: 2, kind: 'verso-archive-part', user: me, made: part.made, iv: zzz_varch_b64(iv), ct: zzz_varch_b64(ct) });
+      if (man.length > 5000000) throw new Error('list_big');
+      const r = await snd.call({ action: 'vpart_put', manifest: man, made: part.made, size: snd.st.bytes }); if (!r || !r.ok) throw new Error('stopped');
+      const c = part.counts; say('✓ Sent to Overse: ' + c.records + ' records · ' + c.messages + ' messages · ' + c.notes + ' notes · ' + c.history + ' history steps · ' + c.files_in + ' files · ' + snd.st.sent + ' new pieces (' + snd.st.had + ' were already there). Now: Overse › MY ARCHIVE › ⇩ TAKE MY VERSO PART FROM Overse.', true);
+    } catch (e) { const m = e && e.message;
+      say(m === 'login' ? 'Log in first.' : m === 'door' ? 'Overse did not open the archive door - try again in a minute (your login must go through Overse).' : m === 'quota' ? 'Your archive space in Overse is full.'
+        : m === 'list_big' ? 'The list of your archive is too big - write to Overse support.' : 'The connection stopped - press ⇪ SEND again with the same password: it goes on where it stopped.', false); }
+    busy = false; send.disabled = false; go.disabled = false;
+  });
   go.addEventListener('click', async () => {
     pw.style.borderColor = ''; pw2.style.borderColor = '';
     if (pw.value.length < 12) { pw.style.borderColor = '#e5484d'; return say('The archive password needs 12 characters or more.', false); }
     if (pw.value !== pw2.value) { pw2.style.borderColor = '#e5484d'; return say('The two archive passwords are not the same.', false); }
-    busy = true; go.disabled = true; say('✓ Started - Verso is collecting your records…');
+    busy = true; go.disabled = true; send.disabled = true; say('✓ Started - Verso is collecting your records…');
     try {
       const part = await zzz_varch_build((t2) => say('Collecting: ' + t2));
       say('Locking with your archive password…'); const txt = await zzz_varch_seal(part, pw.value); pw.value = ''; pw2.value = '';
@@ -63489,7 +63551,7 @@ function zzz_varch_open() {
       const u = URL.createObjectURL(new Blob([txt], { type: 'application/octet-stream' })); const a = document.createElement('a'); a.href = u; a.download = nm; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(u), 60000);
       const c = part.counts; say('✓ ' + nm + ' saved: ' + c.records + ' records · ' + c.messages + ' messages · ' + c.notes + ' notes · ' + c.history + ' history steps · ' + c.files_in + ' / ' + c.files + ' files inside · ' + c.settings + ' settings' + (c.credited ? ' · ' + c.credited + ' records of others credit you' : '') + '. Now: Overse › MY ARCHIVE › ＋ ADD THE VERSO PART.', true);
     } catch (e) { say(e && e.message === 'login' ? 'Log in first.' : 'The Verso part could not be made - try again (or choose fewer files).', false); }
-    busy = false; go.disabled = false;
+    busy = false; go.disabled = false; send.disabled = false;
   });
   const ov = document.createElement('button'); ov.type = 'button'; ov.className = 'zzz-media-btn'; ov.style.marginTop = '8px'; ov.textContent = '↗ Overse › MY ARCHIVE'; ov.addEventListener('click', () => { try { zzz_overse_open_page(); } catch (e) {} }); b.appendChild(ov);
   o.appendChild(b); o.addEventListener('click', (e) => { if (e.target === o) close(); }); document.body.appendChild(o);
