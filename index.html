@@ -61089,7 +61089,7 @@ function zzz2rws_queue_sync() {
   zzz2rws_sync_gold();
 })();
 
-const VERSO_BUILD = '2026-12-05 13:23';
+const VERSO_BUILD = '2026-12-05 16:55';
 
 const ZZZ_DEV_AUTO_UPDATE = true;
 let zzzDevAuSig = null, zzzDevAuAt = 0, zzzDevAuBusy = false;
@@ -63355,18 +63355,23 @@ function zzz_setreorg_archive(host) {
   ], 'ARCHIVE');
 }
 
-const ZZZ_VARCH_LIMITS = [[0, 'NO FILES'], [50, '50 MB'], [200, '200 MB'], [500, '500 MB']];
 function zzz_varch_b64(u8) { let s = ''; for (let i = 0; i < u8.length; i += 32768) s += String.fromCharCode.apply(null, u8.subarray(i, i + 32768)); return btoa(s); }
 function zzz_varch_safe(t) { return String(t || '').replace(/[\\/:*?"<>|\n\r\t]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 80) || '-'; }
 function zzz_varch_when(t) { const d = new Date(t); if (isNaN(d)) return '0000-00-00 00-00'; const p = (x) => String(x).padStart(2, '0'); return d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate()) + ' ' + p(d.getHours()) + '-' + p(d.getMinutes()); }
+function zzz_varch_fields(e) { let f = {}; try { f = typeof e.fields_json === 'string' ? JSON.parse(e.fields_json) : (e.fields_json || {}); if (typeof f === 'string') f = JSON.parse(f); } catch (er) { f = {}; } return f || {}; }
+function zzz_varch_acks(e) { const r = String(zzz_varch_fields(e).r22 || '').trim(); if (r.charAt(0) !== '[') return []; try { const a = JSON.parse(r); return Array.isArray(a) ? a : []; } catch (er) { return []; } }
+function zzz_varch_ackline(a) { return '- ' + (a.owner || '?') + (a.cl ? ' · ' + a.cl : '') + (a.entryId ? ' · from #' + a.entryId : '') + (a.status ? ' · ' + a.status : '') + (a.own ? ' · own' : '') + (a.manual ? ' · added by hand' : ''); }
 async function zzz_varch_all(q) {
   const out = []; for (let from = 0; from < 200000; from += 1000) { const { data, error } = await q().range(from, from + 999); if (error) throw error; out.push(...(data || [])); if (!data || data.length < 1000) break; }
   return out;
 }
-async function zzz_varch_build(limMb, step) {
+async function zzz_varch_build(step) {
   const me = zzz10v1_normalize(zzz0r1_get_current_username() || ''); if (!me) throw new Error('login');
   const F = 'entry_id, entry_date, username, fields_json, entry_status, updated_at', N = 'id, entry_key, username, note_text, note_name, note_number, note_part, created_at, is_private, note_to';
   step('records…'); const own = await zzz_varch_all(() => sb.from('verso_entries').select(F).eq('username', me).order('entry_id', { ascending: true }));
+  step('records that credit you…'); let credOthers = [];
+  try { credOthers = (await zzz_varch_all(() => sb.from('verso_entries').select(F).neq('username', me).ilike('fields_json->>r22', '%' + me + '%').order('entry_id', { ascending: true })))
+    .filter((e) => zzz_varch_acks(e).some((a) => zzz10v1_normalize(String(a.owner || '')) === me)); } catch (e) {}
   step('messages…'); const myNotes = await zzz_varch_all(() => sb.from('verso_chat_notes').select(N).eq('username', me).order('created_at', { ascending: true }));
   const ownIds = own.map((e) => String(e.entry_id)), notesBy = {};
   for (let i = 0; i < ownIds.length; i += 150) { step('messages of your records ' + Math.min(i + 150, ownIds.length) + ' / ' + ownIds.length + '…');
@@ -63382,12 +63387,10 @@ async function zzz_varch_build(limMb, step) {
     mine.forEach((h) => { if (h.entry_key && ownIds.indexOf(String(h.entry_key)) < 0) (histBy[h.entry_key] = histBy[h.entry_key] || []).push(h); }); } catch (e) {}
   step('files of this device…'); let cat = []; try { cat = (await zzz_files_load()).filter((f) => !f.trash && !f.newer); } catch (e) {}
   const byId = {}; cat.forEach((f) => { byId[f.id] = f; });
-  const cap = limMb * 1048576; let used = 0; const left = []; const counts = { records: 0, messages: 0, notes: 0, history: 0, files: 0, files_in: 0, settings: 0 }; const placed = new Set();
+  let used = 0; const left = []; const counts = { records: 0, messages: 0, notes: 0, history: 0, files: 0, files_in: 0, settings: 0 }; const placed = new Set();
   const fileItem = async (f, mark) => {
     counts.files++; placed.add(f.id); const it = { name: mark + ' · ' + zzz_varch_safe(f.name), file: { mime: f.mime || '', size: f.size || 0, cat: f.cat || '', id: f.id } };
     if (f.src === 'link') { it.file.why = 'a link: ' + String(f.url || '').slice(0, 300); return it; }
-    if (!limMb) { it.file.why = 'NO FILES chosen'; return it; }
-    if (used + (f.size || 0) > cap) { it.file.why = 'over the limit'; left.push(f.name); return it; }
     try { const b = await zzz_files_bytes(f, false); if (b) { it.file.b64 = zzz_varch_b64(b); used += b.length; counts.files_in++; } else it.file.why = 'not on this device'; } catch (e) { it.file.why = 'not on this device'; }
     return it;
   };
@@ -63422,8 +63425,16 @@ async function zzz_varch_build(limMb, step) {
         text: 'WHEN: ' + h.at + '\nWHO: ' + h.actor + '\nWHAT: ' + h.action + ' · ' + h.table_name + (h.row_key ? ' · ' + h.row_key : '') + (h.origin ? '\nFROM: ' + h.origin : '') + (h.device ? '\nDEVICE: ' + h.device : '') + '\n\nBEFORE:\n' + cut(h.old_state) + '\n\nAFTER:\n' + cut(h.new_state) })) }); }
     const loose = cat.filter((x) => !placed.has(x.id) && ((x.shared || []).map(String).indexOf(en) >= 0 || String(x.board || '') === en));
     if (loose.length) { const fl = { name: 'FILES', items: [], sub: [] }; for (const x of loose) fl.items.push(await fileItem(x, zzz_varch_when(x.at))); node.sub.push(fl); }
-    if (ack.length) node.items.push({ name: 'ACK.txt', text: ack.join('\n') });
+    const acks = e ? zzz_varch_acks(e) : [];
+    if (acks.length || ack.length) node.items.push({ name: 'ACK.txt', text: 'ACKNOWLEDGEMENT · EN ' + en + '\n' + acks.map(zzz_varch_ackline).join('\n') + (ack.length ? '\n\ncredits lines:\n' + ack.join('\n') : '') });
     folders.push(node);
+  }
+  for (const e of credOthers) {
+    if (keys.indexOf(String(e.entry_id)) >= 0) continue; const f = zzz_varch_fields(e); counts.credited = (counts.credited || 0) + 1;
+    const mine = zzz_varch_acks(e).filter((a) => zzz10v1_normalize(String(a.owner || '')) === me);
+    folders.push({ name: 'EN ' + e.entry_id + ' · credits you · owner ' + zzz_varch_safe(e.username), sub: [], items: [
+      { name: '_RECORD.txt', text: 'ENTRY NUMBER: ' + e.entry_id + '\nOWNER: ' + e.username + '\nPROJECT NAME: ' + (f.r3 || '') + '\n(only the credit about you - the record itself belongs to its owner)' },
+      { name: 'ACK.txt', text: 'YOUR CREDITS in EN ' + e.entry_id + '\n' + mine.map(zzz_varch_ackline).join('\n') }] });
   }
   const rest = cat.filter((x) => !placed.has(x.id));
   if (rest.length) { const fl = { name: 'FILES (not in a record)', items: [], sub: [] }; for (const x of rest) fl.items.push(await fileItem(x, zzz_varch_when(x.at))); folders.push(fl); }
@@ -63439,7 +63450,7 @@ async function zzz_varch_build(limMb, step) {
     settings.push(dev);
   } catch (e) {}
   return { v: 1, kind: 'verso-archive-part', layout: 'EN › SUBS › chat name (one file per message, files next to it) · NOTES · HISTORY · ACK · FILES · SETTINGS › device › AREA › S-n', user: me, made: new Date().toISOString(),
-    files_limit_mb: limMb, counts, left_out: left.slice(0, 500), folders, settings };
+    counts, left_out: left.slice(0, 500), folders, settings };
 }
 async function zzz_varch_seal(part, pw) {
   const te = new TextEncoder(), salt = crypto.getRandomValues(new Uint8Array(16)), iv = crypto.getRandomValues(new Uint8Array(12));
@@ -63462,11 +63473,7 @@ function zzz_varch_open() {
     const i = document.createElement('input'); i.type = 'password'; i.autocomplete = 'off'; i.placeholder = ph; i.className = 'zzz10m5-in'; i.style.cssText = 'width:100%;box-sizing:border-box;margin:4px 0 8px';
     i.addEventListener('input', () => { i.style.borderColor = ''; }); b.appendChild(l); b.appendChild(i); return i; };
   const pw = mk('ARCHIVE PASSWORD (12+ characters)', ''), pw2 = mk('ARCHIVE PASSWORD again', '');
-  const ll = document.createElement('div'); ll.className = 'zzz10m5-txt'; ll.textContent = 'FILES of this device inside (their bytes, decrypted here into the locked file):'; b.appendChild(ll);
-  const lim = document.createElement('div'); lim.style.cssText = 'display:flex;gap:6px;flex-wrap:wrap;margin:4px 0 8px'; let limMb = 200;
-  ZZZ_VARCH_LIMITS.forEach(([v, l]) => { const c = document.createElement('button'); c.type = 'button'; c.className = 'zzz-media-btn' + (v === limMb ? ' is-on' : ''); c.textContent = l;
-    c.addEventListener('click', () => { limMb = v; lim.querySelectorAll('button').forEach((y) => y.classList.remove('is-on')); c.classList.add('is-on'); }); lim.appendChild(c); });
-  b.appendChild(lim);
+  const ll = document.createElement('div'); ll.className = 'zzz10m5-txt'; ll.textContent = 'All files of this device go in (no file limit - only the total archive in Overse has a limit).'; b.appendChild(ll);
   const msg = document.createElement('div'); msg.className = 'zzz10m5-msg'; msg.style.cssText = 'margin:6px 0;padding:6px;border-radius:8px;display:none'; b.appendChild(msg);
   const say = (txt, ok) => { msg.style.display = 'block'; msg.textContent = txt; msg.style.color = ok === true ? '#7fcf83' : ok === false ? '#ff8a8a' : '#ddd'; msg.style.border = '1px solid ' + (ok === true ? '#2e7d32' : ok === false ? '#e5484d' : '#444'); };
   const go = document.createElement('button'); go.type = 'button'; go.className = 'zzz-media-btn is-on'; go.textContent = '📦 MAKE + DOWNLOAD THE VERSO PART'; b.appendChild(go);
@@ -63476,11 +63483,11 @@ function zzz_varch_open() {
     if (pw.value !== pw2.value) { pw2.style.borderColor = '#e5484d'; return say('The two archive passwords are not the same.', false); }
     busy = true; go.disabled = true; say('✓ Started - Verso is collecting your records…');
     try {
-      const part = await zzz_varch_build(limMb, (t2) => say('Collecting: ' + t2));
+      const part = await zzz_varch_build((t2) => say('Collecting: ' + t2));
       say('Locking with your archive password…'); const txt = await zzz_varch_seal(part, pw.value); pw.value = ''; pw2.value = '';
       const nm = part.user + '-verso-part-' + part.made.slice(0, 10) + '.verso-part';
       const u = URL.createObjectURL(new Blob([txt], { type: 'application/octet-stream' })); const a = document.createElement('a'); a.href = u; a.download = nm; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(u), 60000);
-      const c = part.counts; say('✓ ' + nm + ' saved: ' + c.records + ' records · ' + c.messages + ' messages · ' + c.notes + ' notes · ' + c.history + ' history steps · ' + c.files_in + ' / ' + c.files + ' files inside · ' + c.settings + ' settings' + (part.left_out.length ? ' · ' + part.left_out.length + ' file(s) over the limit (listed, not inside)' : '') + '. Now: Overse › MY ARCHIVE › ＋ ADD THE VERSO PART.', true);
+      const c = part.counts; say('✓ ' + nm + ' saved: ' + c.records + ' records · ' + c.messages + ' messages · ' + c.notes + ' notes · ' + c.history + ' history steps · ' + c.files_in + ' / ' + c.files + ' files inside · ' + c.settings + ' settings' + (c.credited ? ' · ' + c.credited + ' records of others credit you' : '') + '. Now: Overse › MY ARCHIVE › ＋ ADD THE VERSO PART.', true);
     } catch (e) { say(e && e.message === 'login' ? 'Log in first.' : 'The Verso part could not be made - try again (or choose fewer files).', false); }
     busy = false; go.disabled = false;
   });
