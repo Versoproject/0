@@ -61203,7 +61203,7 @@ function zzz2rws_queue_sync() {
   zzz2rws_sync_gold();
 })();
 
-const VERSO_BUILD = '2026-12-07 00:41';
+const VERSO_BUILD = '2026-12-07 00:57';
 
 const ZZZ_DEV_AUTO_UPDATE = true;
 let zzzDevAuSig = null, zzzDevAuAt = 0, zzzDevAuBusy = false;
@@ -63013,7 +63013,7 @@ function zzz_setctl_render(host, catalog) {
   const hereName = (() => { const r = devRows && devRows.find(x => x.device_key === myKey); return r ? (r.name || r.model || 'this device') : 'this device'; })();
   const HYB = [['all', 'ALL'], ['on', 'ON / HYBRID'], ['off', 'OFF / HYBRID']];
   const DEV = [['all', 'ALL'], ['here', '📱 ' + hereName + ' · ' + modeName]].concat(otherDev.map(r => [r.device_key, '📱 ' + (r.name || r.model || 'device')])).concat([['overse', '🛡 Overse']]);
-  const LVL = [['all', 'ALL'], ['C', 'C · SETUPS'], ['K', 'K · CARDS'], ['S', 'S · SETTINGS']];
+  const LVL = [['all', 'ALL'], ['C', 'C · SETUPS'], ['K', 'K · KARTS'], ['S', 'S · SETTINGS']];
   const nameOf = (list, k) => (list.find(x => x[0] === k) || [k, k])[1];
   { const tot = items.filter(i => inMode(i, S.mode)); const cnt = (l) => tot.filter(i => lvlOf(i) === l).length;
     const path = document.createElement('div'); path.className = 'zzz-setctl-path';
@@ -63093,12 +63093,16 @@ function zzz_setctl_render(host, catalog) {
     return { s: String(it.code || it.s), name: (isNew(it) ? '🆕 ' : '') + it.name, place: zzz_setctl_place(it), prio: p === 'urgent' ? 'SEC' : p === 'attention' ? 'SENS' : 'NORM',
       stat: it.status === 'gone' ? 'GONE' : it.status === 'planned' ? 'PLANNED' : set === true ? 'SET' : set === false ? 'NOT SET' : '—', scope: it.scope === 'device' ? 'DEVICE' : 'ONLINE',
       system: it.system, access: it.access || (it.system === 'OVERSE' ? 'Overse users' : 'all users') }; };
+
   const numOf = (t) => { const m = String(t).trim().match(/^[cspk]?-?\s*(\d+)$/i); return m ? Number(m[1]) : null; };
-  const hitNum = (it, v, n) => Number(String(v.s).replace(/\D/g, '')) === n || Number(it.s) === n;
-  const match = (it) => { const v = vals(it); for (const k in S.q) { const t = String(S.q[k] || '').trim().toLowerCase(); if (!t) continue; if (k === 's' && numOf(t) !== null) { if (!hitNum(it, v, numOf(t))) return false; continue; }
+  const preOf = (t) => { const m = String(t).trim().match(/^([ck])-?\s*\d+$/i); return m ? m[1].toLowerCase() : ''; };
+  const parNum = (it) => { if (!it || !it.parent) return null; const par = ZZZ_SETCAT.find(x => x.system === it.system && (x.kind === 'setup' || x.kind === 'conn' || x.kind === 'card') && x.name.toUpperCase() === String(it.parent).toUpperCase());
+    return par ? Number(String(par.code || par.s).replace(/\D/g, '')) : null; };
+  const hitNum = (it, v, n, pre) => Number(String(v.s).replace(/\D/g, '')) === n || Number(it.s) === n || (!!pre && parNum(it) === n);
+  const match = (it) => { const v = vals(it); for (const k in S.q) { const t = String(S.q[k] || '').trim().toLowerCase(); if (!t) continue; if (k === 's' && numOf(t) !== null) { if (!hitNum(it, v, numOf(t), preOf(t))) return false; continue; }
       const val = String(v[k] || '').toLowerCase();
       if (!t.split(',').map(x => x.trim()).filter(Boolean).some(x => val.includes(x))) return false; }
-    const f = zzz10v1_normalize(String(S.find || '').trim()); if (f) { const n = numOf(f); if (n !== null) return hitNum(it, v, n);
+    const f = zzz10v1_normalize(String(S.find || '').trim()); if (f) { const n = numOf(f); if (n !== null) return hitNum(it, v, n, preOf(f));
       if (!zzz10v1_normalize([v.s, 'S-' + it.s, v.name, v.place, v.prio, v.stat, v.scope, v.system, it.area || ''].join(' ')).includes(f)) return false; }
     return true; };
   const searching = () => Object.keys(S.q).some(k => String(S.q[k] || '').trim()) || !!String(S.find || '').trim();
@@ -63128,13 +63132,18 @@ function zzz_setctl_render(host, catalog) {
   }
 
   const emptyTxt = () => S.mode === 'planned' ? 'Nothing planned here yet - PLANNED settings come with the tasker.' : S.mode === 'hidden' ? 'Nothing hidden. Tap a row › HIDE to put it here.' : 'Nothing found.';
-  const mkEmpty = () => { const e = document.createElement('div'); e.className = 'zzz5w5cm-view-empty zzz-setctl-empty'; e.textContent = emptyTxt(); return e; };
+
+  const prioOff = () => ZZZ_SETCTL_PRIOS.filter(([k]) => !S.prio[k]).map(([, l]) => l);
+  const mkEmpty = () => { const e = document.createElement('div'); e.className = 'zzz5w5cm-view-empty zzz-setctl-empty'; e.textContent = emptyTxt();
+    if (prioOff().length) { e.textContent = 'Nothing found - hidden by the priority chips (off: ' + prioOff().join(', ') + '). '; const b = document.createElement('button'); b.type = 'button'; b.className = 'zzz16-btn'; b.textContent = 'SHOW ALL PRIORITIES';
+      b.addEventListener('click', () => { ZZZ_SETCTL_PRIOS.forEach(([k]) => { S.prio[k] = true; }); redraw(); }); e.appendChild(b); }
+    return e; };
   const parts = [];
   if (S.view === 'list') { const l = document.createElement('div'); l.className = 'zzz5w5cm-ccl-body zzz5w8-list'; const rows = items.map(mkRow); rows.forEach(r => l.appendChild(r)); const e = mkEmpty(); l.appendChild(e); body.appendChild(l); parts.push({ rows, empty: e }); }
   else { const g0 = document.createElement('div'); g0.className = S.view === 'columns' ? 'zzz5w8-cols' : 'zzz5w8-stack';
 
     const lvl = (i) => { const ch = String(i.code || '').trim().charAt(0).toUpperCase(); return 'CKSP'.indexOf(ch) >= 0 && ch ? ch : 'S'; };
-    [['C', 'C · CONNECTORS / SETUPS'], ['K', 'K · YOUR CARDS'], ['S', 'S · SETTINGS / OPTIONS'], ['P', 'P · TABS']].forEach(([k, l]) => { const its = items.filter(i => lvl(i) === k);
+    [['C', 'C · CONNECTORS / SETUPS'], ['K', 'K · YOUR KARTS'], ['S', 'S · SETTINGS / OPTIONS'], ['P', 'P · TABS']].forEach(([k, l]) => { const its = items.filter(i => lvl(i) === k);
       if (k === 'P' && !its.length) return;
       const g = document.createElement('div'); g.className = 'zzz5w8-group zzz-setctl-g-' + k.toLowerCase();
       const h = document.createElement('div'); h.className = 'zzz5w8-group-head'; g.appendChild(h); const rows = its.map(mkRow); rows.forEach(r => g.appendChild(r));
