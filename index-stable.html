@@ -27099,6 +27099,10 @@ async function zzz_myov_entry() {
     const { data } = await sb.from('verso_entries').select('*').eq('is_trashed', false).is('superseded_by', null).ilike('username', me).order('entry_id', { ascending: true });
     const row = (data || []).find(r => { const f = zzz_parse_fields_json(r); return String(f.r5 || '').trim().toLowerCase() === 'my overse' && String(f.r2 || '').trim() === '0'; });
     if (row) { zzzMyOv.entry = row; try { submittedEntriesFullCache[row.entry_id] = row; } catch (e) {} }
+
+    zzzMyOv.parts = [];
+    try { const { data: pl } = await sb.from('verso_myov_parts').select('part,entry_id').ilike('username', me);
+      (pl || []).forEach(p => { const r = (data || []).find(x => String(x.entry_id) === String(p.entry_id)); if (r) { zzzMyOv.parts.push(r); try { submittedEntriesFullCache[r.entry_id] = r; } catch (e) {} } }); } catch (e) {}
   } catch (e) {}
   return zzzMyOv.entry;
 }
@@ -27189,7 +27193,8 @@ async function open_database_workspace(loadMore = false) {
 
   if (!entryIdFilterActive && !filterTerms.length && !usedFulltextSearch) {
     const myov = await zzz_myov_entry();
-    if (myov) filteredRows = [myov].concat(filteredRows.filter(r => String(r.entry_id) !== String(myov.entry_id)));
+    if (myov) { const top = [myov].concat(zzzMyOv.parts || []); const ids = new Set(top.map(r => String(r.entry_id)));
+      filteredRows = top.concat(filteredRows.filter(r => !ids.has(String(r.entry_id)))); }
   }
 
   const wrap = document.createElement('div');
@@ -61181,7 +61186,7 @@ function zzz2rws_queue_sync() {
   zzz2rws_sync_gold();
 })();
 
-const VERSO_BUILD = '2026-12-06 16:48';
+const VERSO_BUILD = '2026-12-06 17:02';
 
 const ZZZ_DEV_AUTO_UPDATE = true;
 let zzzDevAuSig = null, zzzDevAuAt = 0, zzzDevAuBusy = false;
@@ -67657,6 +67662,9 @@ function zzz_media_el_chip(kind, name) {
   return b;
 }
 
+function zzz_media_myov_link(id) {
+  try { const k = 'zzz_myov_media_' + zzz_media_me(); if (sessionStorage.getItem(k) === String(id)) return; sb.rpc('verso_myov_link_media', { p_entry: Number(id) }).then(() => { try { sessionStorage.setItem(k, String(id)); } catch (e) {} }, () => {}); } catch (e) {}
+}
 async function zzz_media_entry(create) {
   const me = zzz_media_me();
   if (!me || typeof sb === 'undefined') return null;
@@ -67667,7 +67675,7 @@ async function zzz_media_entry(create) {
     const isAll = (r) => { const f = zzz_parse_fields_json(r); const n = String(f.r3 || '').trim().toLowerCase(); return (n === 'my media' || n === 'media') && !f.mkey; };
     const row = (data || []).find(isAll);
     zzz_media_els_take(data || []);
-    if (row) { zzzMedia.entry = row; zzzMedia.entryOf = me; try { submittedEntriesFullCache[row.entry_id] = row; } catch (e) {} return row; }
+    if (row) { zzzMedia.entry = row; zzzMedia.entryOf = me; try { submittedEntriesFullCache[row.entry_id] = row; } catch (e) {} zzz_media_myov_link(row.entry_id); return row; }
   } catch (e) {}
   if (!create) return null;
   const at = await zzz6f2_get_next_entry_id_atomic();
@@ -67680,7 +67688,7 @@ async function zzz_media_entry(create) {
     const { error } = await sb.from('verso_entries').upsert(payload, { onConflict: 'entry_id' });
     if (error) throw error;
     try { submittedEntriesFullCache[id] = payload; } catch (e) {}
-    zzzMedia.entry = payload; zzzMedia.entryOf = me;
+    zzzMedia.entry = payload; zzzMedia.entryOf = me; zzz_media_myov_link(id);
     zzz6f2_show_toast('VERSO MEDIA: your record MY MEDIA (#' + id + ') is ready - every link is a line in its SUBS.', 'info');
     return payload;
   } catch (e) { zzz_user_error('VERSO MEDIA: the ALL MEDIA record could not be created - check the connection and try again.', e, '[Zzz14-B17:MEDIA-ENTRY]'); return null; }
