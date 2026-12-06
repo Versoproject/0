@@ -61181,7 +61181,7 @@ function zzz2rws_queue_sync() {
   zzz2rws_sync_gold();
 })();
 
-const VERSO_BUILD = '2026-12-06 14:00';
+const VERSO_BUILD = '2026-12-06 16:48';
 
 const ZZZ_DEV_AUTO_UPDATE = true;
 let zzzDevAuSig = null, zzzDevAuAt = 0, zzzDevAuBusy = false;
@@ -65561,10 +65561,34 @@ function zzz_vbox_boxes() {
   const c = zzz_vbox_cur(); if (out.indexOf(c) < 0) out.push(c);
   return out;
 }
+
+async function zzz_vbox_migrate(home) {
+  const me = zzz_media_me(); const flag = zzz_ukey('zzz_vbox_myov_' + home.entry_id);
+  try { if (localStorage.getItem(flag) === '1') return; } catch (e) {}
+  try {
+    const { data: rows } = await sb.from('verso_entries').select('*').eq('is_trashed', false).ilike('username', me).order('entry_id', { ascending: true });
+    const old = (rows || []).find(r => { const f = zzz_parse_fields_json(r); return String(f.r5 || '').trim().toLowerCase() === 'verso box' && String(f.r2 || '').trim() === '0' && !r.superseded_by; });
+    if (old) {
+      const { data: from } = await sb.from('verso_chat_notes').select('*').eq('entry_key', String(old.entry_id)).order('note_number', { ascending: true });
+      const { data: have } = await sb.from('verso_chat_notes').select('note_name,note_text').eq('entry_key', String(home.entry_id));
+      const key = (n) => (String(n.note_name || '').trim() || 'MAIN') + '\u0001' + String(n.note_text || '');
+      const seen = new Set((have || []).map(key));
+      for (const n of (from || [])) {
+        if (n.note_part || !n.note_text || seen.has(key(n))) continue;
+        const tags = String(n.note_tags || '').toLowerCase().indexOf('box') >= 0 ? n.note_tags : 'verso box ' + String(n.note_tags || '');
+        const r = await zzz1cn_add(String(home.entry_id), n.note_text, true, null, (String(n.note_name || '').trim() || 'MAIN').slice(0, 60), true, false, [], String(tags).trim());
+        if (!r) throw new Error('copy');
+        seen.add(key(n));
+      }
+    }
+    try { localStorage.setItem(flag, '1'); } catch (e) {}
+  } catch (e) {   }
+}
 async function zzz_vbox_entry(create) {
   const me = zzz_media_me();
   if (!me || typeof sb === 'undefined') return null;
   if (zzzVbox.entry && zzzVbox.of === me) return zzzVbox.entry;
+  try { const home = await zzz_myov_entry(); if (home) { await zzz_vbox_migrate(home); zzzVbox.entry = home; zzzVbox.of = me; return home; } } catch (e) {}
   try {
     const { data } = await sb.from('verso_entries').select('*').eq('is_trashed', false).ilike('username', me).order('entry_id', { ascending: true });
     const row = (data || []).find(r => { const f = zzz_parse_fields_json(r); return String(f.r5 || '').trim().toLowerCase() === 'verso box' && String(f.r2 || '').trim() === '0' && !r.superseded_by; });
@@ -65591,7 +65615,7 @@ async function zzz_vbox_load() {
   if (!e) { zzzVbox.items = []; return; }
   try {
     const { data } = await sb.from('verso_chat_notes').select('*').eq('entry_key', String(e.entry_id)).order('note_number', { ascending: true });
-    zzzVbox.items = (data || []).filter(n => !n.note_part && n.note_text).map(n => {
+    zzzVbox.items = (data || []).filter(n => !n.note_part && n.note_text && /\bbox\b/.test(String(n.note_tags || '').toLowerCase())).map(n => {
       const w = String(n.note_tags || '').toLowerCase().split(/[\s,]+/).filter(Boolean);
       return { id: n.id, num: n.note_number, b: String(n.note_name || '').trim() || 'MAIN', t: String(n.note_text || ''), obj: w.indexOf('obj') >= 0, trash: w.indexOf('trash') >= 0, w };
     });
