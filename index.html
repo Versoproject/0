@@ -174,6 +174,10 @@
 .zzz-setctl-rt{font-size:11px;margin-left:4px}
 .zzz-setctl-skipbar{display:flex;flex-wrap:wrap;align-items:center;gap:4px;margin:6px 0}
 .zzz-setctl-skipbar .zzz-skip-has{border-color:#f0a24a!important;color:#f0a24a!important}
+.zzz-setctl-skipbar .zzz16-btn.is-on{background:#D4AF37!important;color:#111!important;border-color:#D4AF37!important}
+.zzz-setctl-kids{margin:0 0 6px 18px;border-left:3px solid #D4AF37;padding:4px 0 4px 6px}
+.zzz-setctl-kids-head{display:flex;gap:6px;align-items:center;font-size:12px;color:#D4AF37;margin:2px 0 4px}
+.zzz-setctl-row.is-kidopen{background:#2a2410}
 .zzz-setctl-step{background:#141414;border:1px solid #6a5a2a;border-radius:12px;color:#D4AF37;font:700 12px/1.2 system-ui,sans-serif;padding:4px 9px;cursor:pointer}
 .zzz-setctl-step.is-on{background:#D4AF37;color:#111}
 .zzz-setctl-lvl{margin-top:4px}
@@ -61245,7 +61249,7 @@ function zzz2rws_queue_sync() {
   zzz2rws_sync_gold();
 })();
 
-const VERSO_BUILD = '2026-12-07 01:19';
+const VERSO_BUILD = '2026-12-07 01:38';
 
 const ZZZ_DEV_AUTO_UPDATE = true;
 let zzzDevAuSig = null, zzzDevAuAt = 0, zzzDevAuBusy = false;
@@ -62996,7 +63000,8 @@ async function zzz_setctl_cards(g, empty, head, label) {
   const msg = (t) => { empty.style.display = ''; empty.textContent = t; };
   if (!zzz4r7_uk_open()) { msg('🔒 Your cards show here when your KEY LOCK is open (SETTINGS › Multi Verification › KEY LOCK) - or open VERSO GATE › 🔑 CONNECTORS.'); return; }
   let d = null; try { const st = await zzz_vault_load((zzzGateSt && zzzGateSt.shadow) ? 'connectors_shadow' : 'connectors'); d = st && st.ok ? st.data : null; } catch (e) { d = null; }
-  const cards = ((d && d.conn) || []).filter(x => !x.off).sort((a, b) => (Number(a.k) || 0) - (Number(b.k) || 0));
+
+  const cards = ((d && d.conn) || []).filter(x => !x.off && x.k && (x.link || x.user || x.tv || x.pk || x.totp || (x.tags && x.tags.length) || (x.n && x.n !== 'card'))).sort((a, b) => (Number(a.k) || 0) - (Number(b.k) || 0));
   if (!cards.length) { msg('No cards yet - VERSO GATE › 🔑 CONNECTORS › + adds one.'); return; }
   empty.style.display = 'none';
   cards.forEach(x => { const kt = zzz_conn_tags(x).map(t => t.split(' › ')).find(p => p.length >= 2);
@@ -63015,7 +63020,9 @@ async function zzz_setctl_cards(g, empty, head, label) {
     line('ACTIVE', x.off ? 'off' : 'on'); line('KIND', x.sh ? '🕶 shadow card' : 'card'); line('CONNECTOR', ck ? zzz_setcat_cks(ck) + ' · ' + ck.name : '');
     if (Array.isArray(x.used) && x.used.length) line('USED BY', x.used.join(', '));
     r.addEventListener('click', () => { det.style.display = det.style.display === 'none' ? '' : 'none'; r.classList.toggle('is-open', det.style.display !== 'none'); });
+    r.zzzCardTxt = [a.textContent, x.n, x.link || '', zzz_conn_tags(x).join(' ')].join(' ').toLowerCase(); r.zzzCardDet = det;
     g.appendChild(r); g.appendChild(det); });
+  try { if (g._zzzPaint) g._zzzPaint(); } catch (e) {}
   head.textContent = label + ' (' + cards.length + ')'; head.setAttribute('data-min', 'K ' + cards.length);
 }
 function zzz_setctl_render(host, catalog) {
@@ -63055,7 +63062,7 @@ function zzz_setctl_render(host, catalog) {
   const hereName = (() => { const r = devRows && devRows.find(x => x.device_key === myKey); return r ? (r.name || r.model || 'this device') : 'this device'; })();
   const HYB = [['all', 'ALL'], ['on', 'ON / HYBRID'], ['off', 'OFF / HYBRID']];
   const DEV = [['all', 'ALL'], ['here', '📱 ' + hereName + ' · ' + modeName]].concat(otherDev.map(r => [r.device_key, '📱 ' + (r.name || r.model || 'device')])).concat([['overse', '🛡 Overse']]);
-  const LVL = [['all', 'ALL'], ['C', 'C · SETUPS'], ['K', 'K · KARTS'], ['S', 'S · SETTINGS']];
+  const LVL = [['all', 'ALL'], ['C', 'C · CONNECTORS'], ['K', 'K · KARTS'], ['S', 'S · SETTINGS']];
   const nameOf = (list, k) => (list.find(x => x[0] === k) || [k, k])[1];
   { const tot = items.filter(i => inMode(i, S.mode)); const cnt = (l) => tot.filter(i => lvlOf(i) === l).length;
     const path = document.createElement('div'); path.className = 'zzz-setctl-path';
@@ -63148,6 +63155,21 @@ function zzz_setctl_render(host, catalog) {
       if (!zzz10v1_normalize([v.s, 'S-' + it.s, v.name, v.place, v.prio, v.stat, v.scope, v.system, it.area || ''].join(' ')).includes(f)) return false; }
     return true; };
   const searching = () => Object.keys(S.q).some(k => String(S.q[k] || '').trim()) || !!String(S.find || '').trim();
+
+  const kidsOf = (it) => (lvlOf(it) !== 'C') ? [] : items.filter(x => x !== it && x.parent && x.system === it.system && String(x.parent).toUpperCase() === String(it.name).toUpperCase());
+  function toggleKids(r, it) {
+    const nx = r.nextElementSibling; if (nx && nx.classList.contains('zzz-setctl-kids')) { nx.remove(); r.classList.remove('is-kidopen'); return; }
+    const all = kidsOf(it); let showAll = false;
+    const box = document.createElement('div'); box.className = 'zzz-setctl-kids';
+    const fill = () => { box.innerHTML = ''; const vis = showAll ? all : all.filter(x => inMode(x, S.mode) && S.prio[zzz_setctl_prio(x)]);
+      const h = document.createElement('div'); h.className = 'zzz-setctl-kids-head'; const t = document.createElement('span'); t.textContent = zzz_setcat_cks(it) + ' · ' + vis.length + ' of ' + all.length + (showAll ? ' · all' : ' · ' + String(S.mode).toUpperCase());
+      const a = document.createElement('button'); a.type = 'button'; a.className = 'zzz16-btn'; a.textContent = showAll ? 'FILTERED ▴' : 'ALL ▾'; a.addEventListener('click', (ev) => { ev.stopPropagation(); showAll = !showAll; fill(); });
+      const g = document.createElement('button'); g.type = 'button'; g.className = 'zzz16-btn'; g.textContent = '↗ GO TO BOX'; g.addEventListener('click', (ev) => { ev.stopPropagation(); zzz_setcat_goto(it.s); });
+      h.append(t, a, g); box.appendChild(h);
+      vis.forEach(x => box.appendChild(mkRow(x)));
+      if (!vis.length) { const em = document.createElement('div'); em.className = 'zzz5w5cm-view-empty'; em.textContent = 'None in this filter - ALL ▾ shows every setting of this box.'; box.appendChild(em); } };
+    fill(); r.after(box); r.classList.add('is-kidopen');
+  }
   function mkRow(it) {
     const v = vals(it), p = zzz_setctl_prio(it);
     const r = document.createElement('div'); r.className = 'zzz-rs-blk zzz-setctl-row zzz5w8-p-' + p + (zzz_setctl_rt_here(it) ? '' : ' zzz-rt-off');
@@ -63168,6 +63190,7 @@ function zzz_setctl_render(host, catalog) {
     r.addEventListener('contextmenu', (e) => e.preventDefault());
     r.addEventListener('click', (e) => { if (held) { held = false; return; }
       if (e.target === gear) { live(); return; }
+      if (!e.target.closest('.zzz-setctl-s, .zzz-setctl-ic') && kidsOf(it).length) { toggleKids(r, it); return; }
       if (e.target.closest('.zzz-setctl-s, .zzz-setctl-ic') || it.kind === 'tab' || it.system !== 'VERSO') { zzz_setcat_item(it, redraw); return; }
       zzz_setcat_goto(it.s); });
     r.zzzIt = it; return r;
@@ -63193,21 +63216,28 @@ function zzz_setctl_render(host, catalog) {
       if (k === 'K') zzz_setctl_cards(g, e, h, l); });
 
     let mins = {}; try { mins = JSON.parse(localStorage.getItem('zzz_setctl_min') || '{}') || {}; } catch (e) { mins = {}; }
-    const applyMin = () => { parts.forEach(pp => { if (pp.g) pp.g.classList.toggle('is-min', !!mins[pp.key]); });
-      if (S.view === 'columns') g0.style.gridTemplateColumns = parts.filter(pp => pp.g).map(pp => mins[pp.key] ? '46px' : 'minmax(0,1fr)').join(' '); };
+    const isMin = (pp) => !!mins[pp.key] && !pp.g.classList.contains('is-findopen');
+    const applyMin = () => { parts.forEach(pp => { if (pp.g) pp.g.classList.toggle('is-min', isMin(pp)); });
+      if (S.view === 'columns') g0.style.gridTemplateColumns = parts.filter(pp => pp.g).map(pp => isMin(pp) ? '46px' : 'minmax(0,1fr)').join(' '); };
+    body._zzzApplyMin = applyMin; parts.forEach(pp => { if (pp.g) pp.g._zzzPaint = () => { try { paint(); } catch (e) {} }; });
     parts.forEach(pp => { if (!pp.g) return; pp.head.style.cursor = 'pointer'; pp.head.title = 'Tap = fold / unfold this column';
       pp.head.addEventListener('click', () => { mins[pp.key] = !mins[pp.key]; if (parts.filter(q => q.g).every(q => mins[q.key])) mins[pp.key] = false; try { localStorage.setItem('zzz_setctl_min', JSON.stringify(mins)); } catch (e) {} applyMin(); }); });
     applyMin();
     body.appendChild(g0); }
   const allRows = parts.flatMap(p => p.rows);
   function recount() {
-    let total = 0; parts.forEach(p => { const n = p.rows.filter(r => !r.classList.contains('is-hidden') && !r.classList.contains('is-catoff')).length; total += n;
+    let total = 0; parts.forEach(p => { const n = p.rows.filter(r => !r.classList.contains('is-hidden') && !r.classList.contains('is-catoff')).length + (p.g ? Array.from(p.g.querySelectorAll('.zzz-setctl-card')).filter(r => !r.classList.contains('is-hidden')).length : 0); total += n;
       if (p.head) { p.head.textContent = p.label + ' (' + n + ')'; p.head.setAttribute('data-min', p.key ? p.key + ' ' + n : ''); } p.empty.style.display = n ? 'none' : ''; if (p.keepEmpty && !n && p.empty.textContent === emptyTxt()) p.empty.textContent = 'Your cards (K-numbers) live in VERSO GATE › 🔑 CONNECTORS - each card shows its C-K chip there.'; });
     foot.textContent = total + ' of ' + items.length + (searching() ? ' · search covers every tab' : '') + ' · tap a row = go to it · ⚙ / hold = set it here · S-number = details' + (catalog ? ' · ACCESS per service is set here later (Overse levels 1-6)' : '');
   }
   function paint() {
     const any = searching();
     allRows.forEach(r => { const it = r.zzzIt; const ok = (any || inTab(it)) && inMode(it, S.mode) && S.prio[zzz_setctl_prio(it)] && match(it) && zzz_preset_inside(it); r.classList.toggle('is-hidden', !ok); });
+
+    const fq = zzz10v1_normalize([S.find || '', S.q.name || '', S.q.s || ''].join(' ').trim());
+    body.querySelectorAll('.zzz-setctl-card').forEach(r => { const hit = !fq || fq.split(/\s+/).every(w => zzz10v1_normalize(r.zzzCardTxt || '').includes(w)); r.classList.toggle('is-hidden', !hit); if (!hit && r.zzzCardDet) r.zzzCardDet.style.display = 'none'; });
+    parts.forEach(pp => { if (!pp.g) return; const hits = pp.rows.some(r => !r.classList.contains('is-hidden')) || !!pp.g.querySelector('.zzz-setctl-card:not(.is-hidden)'); pp.g.classList.toggle('is-findopen', any && hits); });
+    try { if (body._zzzApplyMin) body._zzzApplyMin(); } catch (e) {}
     recount();
   }
   function redraw() { const n = zzz_setctl_render(document.createElement('div'), catalog); zzz_setctl_keep_rdr(mod, n); mod.replaceWith(n); }
