@@ -15569,7 +15569,7 @@ function zzz_final_seal_slot(id) {
   el.addEventListener('click', (e) => { e.stopPropagation(); e.preventDefault(); zzz_final_seal_open(id); });
   return el;
 }
-function zzz_final_seal_open(entryId) {
+function zzz_final_seal_open(entryId, opt) {
   const id = Number(String(entryId || '').replace(/\D/g, '')); const n = zzz_final_seal_now(id); if (!n) return;
   const o = document.createElement('div'); o.className = 'zzz-media-confirm';
   const b = document.createElement('div'); b.className = 'zzz-media-confirm-box'; b.setAttribute('data-5s', 'FINAL SEAL'); b.setAttribute('data-vlabel', 'VERSO › RECORD › 🔏 FINAL SEAL'); b.setAttribute('data-vkind', 'DATA');
@@ -15595,7 +15595,89 @@ function zzz_final_seal_open(entryId) {
     cp.addEventListener('click', async () => { try { await navigator.clipboard.writeText(String(s.fingerprint || '')); zzz6f2_show_toast('✓ Fingerprint copied.', 'success', 1400); } catch (e) {} });
     card.appendChild(cp); b.appendChild(card);
   });
-  b.appendChild(el('div', 'zzz-media-diss-s', 'The FINAL SEAL is glued to this record for good. SUBS keep only the FINAL process (f1, f2, DISPUTE). QR of the seal: next step.'));
+
+  { const q = el('div'); q.style.cssText = 'margin:10px auto 4px;width:min(60vw,220px);background:#fff;border-radius:8px;padding:4px';
+    q.innerHTML = zzz_qr_svg(zzz_final_seal_link(n.seal)) || ''; b.appendChild(q);
+    const lk = el('div', 'zzz-media-diss-s', 'Scan = Verso checks this seal (only people who may see the record see its details).'); lk.style.textAlign = 'center'; b.appendChild(lk);
+    const cl = el('button', 'zzz-media-btn', '⧉ COPY SEAL LINK'); cl.type = 'button'; cl.style.cssText = 'display:block;margin:4px auto';
+    cl.addEventListener('click', async () => { try { await navigator.clipboard.writeText(zzz_final_seal_link(n.seal)); zzz6f2_show_toast('✓ Seal link copied.', 'success', 1400); } catch (e) {} }); b.appendChild(cl); }
+  if (opt && opt.check) { const r = el('div'); r.style.cssText = 'margin:8px 0;padding:8px 10px;border-radius:8px;font-weight:700;border:1px solid ' + (opt.check.ok ? '#3f9a4f;color:#7fdc8f' : '#c0392b;color:#ff8a8a');
+    r.textContent = opt.check.text; b.insertBefore(r, b.children[2] || null); }
+  b.appendChild(el('div', 'zzz-media-diss-s', 'The FINAL SEAL is glued to this record for good. SUBS keep only the FINAL process (f1, f2, DISPUTE).'));
+}
+function zzz_final_seal_link(seal) {
+  const o = /^https:/.test(location.origin) ? location.origin : 'https://0-gold-seven.vercel.app';
+  return o + '/#seal=' + seal.entry_id + '.' + seal.f_no + '.' + String(seal.fingerprint || '').slice(0, 16);
+}
+
+let zzzSealLinkDone = '';
+async function zzz_final_seal_link_check(tries) {
+  const m = String(location.hash || '').match(/[#&]seal=(\d+)\.(\d+)\.([0-9a-f]{16})/i); if (!m || m[0] === zzzSealLinkDone) return;
+  if (typeof zzz6f7_isLoggedIn === 'undefined' || !zzz6f7_isLoggedIn || typeof sb === 'undefined') { if ((tries || 0) < 40) setTimeout(() => zzz_final_seal_link_check((tries || 0) + 1), 1500); return; }
+  zzzSealLinkDone = m[0]; const id = Number(m[1]), f = Number(m[2]), fp = m[3].toLowerCase();
+  try { await zzz_final_load(true, id); } catch (e) {}
+  const l = zzzFinal.seals[id] || []; const hit = l.find(x => Number(x.f_no) === f && String(x.fingerprint || '').slice(0, 16) === fp);
+  if (!l.length) { zzz6f2_show_toast('🔏 This FINAL SEAL cannot be checked here: you may not see record #' + id + ', or the seal does not exist.', 'warn', 5000); return; }
+  const n = zzz_final_seal_now(id); const valid = !!(hit && n && n.valid && Number(n.seal.f_no) === f);
+  zzz_final_seal_open(id, { check: !hit ? { ok: false, text: '✗ This QR does NOT match any FINAL SEAL of #' + id + '.' }
+    : { ok: valid, text: valid ? '✓ This QR matches FINAL SEAL f' + f + ' of #' + id + ' · VALID' : '⚠ This QR matches FINAL SEAL f' + f + ' of #' + id + ' · NOT VALID now' } });
+}
+window.addEventListener('hashchange', () => zzz_final_seal_link_check(0));
+document.addEventListener('DOMContentLoaded', () => zzz_final_seal_link_check(0));
+
+const ZZZ_QR_M = [null, [10, [[1, 16]]], [16, [[1, 28]]], [26, [[1, 44]]], [18, [[2, 32]]], [24, [[2, 43]]], [16, [[4, 27]]], [18, [[4, 31]]], [22, [[2, 38], [2, 39]]], [22, [[3, 36], [2, 37]]], [26, [[4, 43], [1, 44]]]];
+const ZZZ_QR_AL = [null, [], [6, 18], [6, 22], [6, 26], [6, 30], [6, 34], [6, 22, 38], [6, 24, 42], [6, 26, 46], [6, 28, 50]];
+function zzz_qr_matrix(text) {
+  const data = Array.from(new TextEncoder().encode(String(text)));
+  let ver = 0; for (let v = 1; v <= 10; v++) { const cap = ZZZ_QR_M[v][1].reduce((a, [n, k]) => a + n * k, 0); if (4 + (v < 10 ? 8 : 16) + data.length * 8 <= cap * 8) { ver = v; break; } }
+  if (!ver) return null;
+  const ecLen = ZZZ_QR_M[ver][0], groups = ZZZ_QR_M[ver][1], cap = groups.reduce((a, [n, k]) => a + n * k, 0);
+  const bb = []; const put = (v, n) => { for (let i = n - 1; i >= 0; i--) bb.push((v >>> i) & 1); };
+  put(4, 4); put(data.length, ver < 10 ? 8 : 16); data.forEach(x => put(x, 8)); put(0, Math.min(4, cap * 8 - bb.length)); while (bb.length % 8) bb.push(0);
+  const cw = []; for (let i = 0; i < bb.length; i += 8) { let v = 0; for (let j = 0; j < 8; j++) v = (v << 1) | bb[i + j]; cw.push(v); }
+  for (let p = 0xEC; cw.length < cap; p ^= 0xEC ^ 0x11) cw.push(p);
+  const EXP = new Array(512), LOG = new Array(256); { let x = 1; for (let i = 0; i < 255; i++) { EXP[i] = x; LOG[x] = i; x <<= 1; if (x & 0x100) x ^= 0x11D; } for (let i = 255; i < 512; i++) EXP[i] = EXP[i - 255]; }
+  const mul = (a, b) => (a && b) ? EXP[LOG[a] + LOG[b]] : 0;
+  let gen = [1]; for (let i = 0; i < ecLen; i++) { const ng = new Array(gen.length + 1).fill(0); for (let j = 0; j < gen.length; j++) { ng[j] ^= gen[j]; ng[j + 1] ^= mul(gen[j], EXP[i]); } gen = ng; }
+  const ecOf = (d) => { const r = d.concat(new Array(ecLen).fill(0)); for (let i = 0; i < d.length; i++) { const c = r[i]; if (c) for (let j = 0; j < gen.length; j++) r[i + j] ^= mul(gen[j], c); } return r.slice(d.length); };
+  const blocks = []; { let k = 0; groups.forEach(([n, len]) => { for (let i = 0; i < n; i++) { const d = cw.slice(k, k + len); k += len; blocks.push({ d, e: ecOf(d) }); } }); }
+  const fin = []; const maxD = Math.max(...blocks.map(x => x.d.length));
+  for (let i = 0; i < maxD; i++) blocks.forEach(x => { if (i < x.d.length) fin.push(x.d[i]); });
+  for (let i = 0; i < ecLen; i++) blocks.forEach(x => fin.push(x.e[i]));
+  const N = 17 + 4 * ver; const M = []; const F = []; for (let i = 0; i < N; i++) { M.push(new Array(N).fill(0)); F.push(new Array(N).fill(false)); }
+  const setXY = (x, y, v) => { M[y][x] = v ? 1 : 0; F[y][x] = true; };
+  const finder = (cx, cy) => { for (let dy = -4; dy <= 4; dy++) for (let dx = -4; dx <= 4; dx++) { const x = cx + dx, y = cy + dy; if (x < 0 || y < 0 || x >= N || y >= N) continue; const d = Math.max(Math.abs(dx), Math.abs(dy)); setXY(x, y, d !== 2 && d !== 4); } };
+  for (let i = 0; i < N; i++) { setXY(6, i, i % 2 === 0); setXY(i, 6, i % 2 === 0); }
+  finder(3, 3); finder(N - 4, 3); finder(3, N - 4);
+  const al = ZZZ_QR_AL[ver], last = al.length - 1;
+  for (let i = 0; i < al.length; i++) for (let j = 0; j < al.length; j++) { if ((i === 0 && j === 0) || (i === 0 && j === last) || (i === last && j === 0)) continue;
+    for (let dy = -2; dy <= 2; dy++) for (let dx = -2; dx <= 2; dx++) setXY(al[i] + dx, al[j] + dy, Math.max(Math.abs(dx), Math.abs(dy)) !== 1); }
+  const fmt = (mask) => { const d = (0 << 3) | mask; let r = d; for (let i = 0; i < 10; i++) r = (r << 1) ^ ((r >>> 9) * 0x537); const bits = ((d << 10) | r) ^ 0x5412; const g = (i) => ((bits >>> i) & 1) === 1;
+    for (let i = 0; i <= 5; i++) setXY(8, i, g(i)); setXY(8, 7, g(6)); setXY(8, 8, g(7)); setXY(7, 8, g(8)); for (let i = 9; i < 15; i++) setXY(14 - i, 8, g(i));
+    for (let i = 0; i < 8; i++) setXY(N - 1 - i, 8, g(i)); for (let i = 8; i < 15; i++) setXY(8, N - 15 + i, g(i)); setXY(8, N - 8, true); };
+  fmt(0);
+  if (ver >= 7) { let r = ver; for (let i = 0; i < 12; i++) r = (r << 1) ^ ((r >>> 11) * 0x1F25); const bits = (ver << 12) | r;
+    for (let i = 0; i < 18; i++) { const c = ((bits >>> i) & 1) === 1; const a = N - 11 + i % 3, b2 = Math.floor(i / 3); setXY(a, b2, c); setXY(b2, a, c); } }
+  { let bi = 0; const nb = fin.length * 8;
+    for (let right = N - 1; right >= 1; right -= 2) { if (right === 6) right = 5;
+      for (let vert = 0; vert < N; vert++) for (let j = 0; j < 2; j++) { const x = right - j; const up = ((right + 1) & 2) === 0; const y = up ? N - 1 - vert : vert;
+        if (!F[y][x]) { M[y][x] = bi < nb ? (fin[bi >>> 3] >>> (7 - (bi & 7))) & 1 : 0; bi++; } } } }
+  const MASKS = [(y, x) => (x + y) % 2 === 0, (y) => y % 2 === 0, (y, x) => x % 3 === 0, (y, x) => (x + y) % 3 === 0, (y, x) => (Math.floor(y / 2) + Math.floor(x / 3)) % 2 === 0,
+    (y, x) => (x * y) % 2 + (x * y) % 3 === 0, (y, x) => ((x * y) % 2 + (x * y) % 3) % 2 === 0, (y, x) => ((x + y) % 2 + (x * y) % 3) % 2 === 0];
+  const flip = (k) => { for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) if (!F[y][x] && MASKS[k](y, x)) M[y][x] ^= 1; };
+  const score = () => { let p = 0; const line = (get) => { for (let a = 0; a < N; a++) { let run = 1; for (let b = 1; b <= N; b++) { if (b < N && get(a, b) === get(a, b - 1)) run++; else { if (run >= 5) p += run - 2; run = 1; } }
+        for (let b = 0; b + 10 < N; b++) { const s = []; for (let k = 0; k < 11; k++) s.push(get(a, b + k)); const t = s.join(''); if (t === '10111010000' || t === '00001011101') p += 40; } } };
+    line((a, b) => M[a][b]); line((a, b) => M[b][a]);
+    for (let y = 0; y + 1 < N; y++) for (let x = 0; x + 1 < N; x++) { const c = M[y][x]; if (c === M[y][x + 1] && c === M[y + 1][x] && c === M[y + 1][x + 1]) p += 3; }
+    let dark = 0; M.forEach(r => r.forEach(v => { dark += v; })); p += Math.floor(Math.abs(dark * 20 - N * N * 10) / (N * N)) * 10; return p; };
+  let best = 0, bestP = Infinity; for (let k = 0; k < 8; k++) { flip(k); fmt(k); const p = score(); if (p < bestP) { bestP = p; best = k; } flip(k); }
+  flip(best); fmt(best);
+  return M;
+}
+function zzz_qr_svg(text) {
+  const M = zzz_qr_matrix(text); if (!M) return ''; const N = M.length, q = 4; let d = '';
+  for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) if (M[y][x]) d += 'M' + (x + q) + ' ' + (y + q) + 'h1v1h-1z';
+  return '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ' + (N + 2 * q) + ' ' + (N + 2 * q) + '" shape-rendering="crispEdges" style="display:block;width:100%;height:auto"><rect width="100%" height="100%" fill="#fff"/><path fill="#000" d="' + d + '"/></svg>';
 }
 
 function zzz_cks_steps_box(key) {
@@ -61344,7 +61426,7 @@ function zzz2rws_queue_sync() {
   zzz2rws_sync_gold();
 })();
 
-const VERSO_BUILD = '2026-12-07 16:07';
+const VERSO_BUILD = '2026-12-07 19:37';
 
 const ZZZ_DEV_AUTO_UPDATE = true;
 let zzzDevAuSig = null, zzzDevAuAt = 0, zzzDevAuBusy = false;
@@ -71047,6 +71129,8 @@ function zzz_board_print_window(L) {
     const rf = row('FORMAT'); ZZZ_PRINT_FORMATS.forEach(([k, w, h]) => btn(rf, k, w + ' × ' + h + ' mm', () => { P.f = k; paint(); }, P.f === k));
     const ro = row('ORIENTATION'); btn(ro, '▯ PORTRAIT', '', () => { P.o = 'P'; paint(); }, P.o === 'P'); btn(ro, '▭ LANDSCAPE', '', () => { P.o = 'L'; paint(); }, P.o === 'L');
     const rq = row('QUALITY'); btn(rq, 'SMALL', 'Drawings at screen sharpness - smaller, faster', () => { P.q = 'SMALL'; paint(); }, P.q === 'SMALL'); btn(rq, 'STANDARD', 'Drawings twice as sharp', () => { P.q = 'STD'; paint(); }, P.q === 'STD');
+    const sealNow = typeof zzz_final_seal_now === 'function' ? zzz_final_seal_now(d0.entry) : null;
+    if (sealNow) { if (P.seal === undefined) P.seal = true; const rs = row('🔏 SEAL'); btn(rs, P.seal ? '✓ ON' : 'OFF', 'FINAL SEAL f' + sealNow.seal.f_no + ' with its QR at the end of the print', () => { P.seal = !P.seal; paint(); }, P.seal); }
     const rd = row('DRAWINGS'); [['ALL', 'Shared IA + replies + 🔒 MINE'], ['SHARED', 'Only the shared IA + replies'], ['MINE', 'Only 🔒 MINE'], ['NONE', 'Text only']].forEach(([k, t]) => btn(rd, k === 'MINE' ? '🔒 MINE' : k, t, () => { P.draw = k; paint(); }, P.draw === k));
     const note = el('div', 'zzz-media-diss-s', n + ' blocks - what is loaded now (▲ OLDER loads more). The printer is chosen in the next window. PRINT SETUP in SETTINGS comes later.'); note.style.margin = '8px 0'; b.appendChild(note);
     const go = btn(b, '🖨 PRINT', 'Open the print window', () => { o.remove(); setTimeout(() => zzz_board_print_run(L, P), 60); }, true); go.style.cssText += ';width:100%;padding:10px;font-weight:700';
@@ -71082,6 +71166,11 @@ function zzz_board_print_run(L, P) {
       if (s.k === 'tx') { x.fillStyle = s.c || '#111'; x.font = '600 ' + (s.s || 80) + 'px sans-serif'; x.textBaseline = 'top'; String(s.tx || '').split('\n').forEach((ln, i) => x.fillText(ln, s.x, s.y + i * (s.s || 80) * 1.2)); return; }
       try { zzz_ink_draw_stroke(x, s); } catch (e) {} });
     w.appendChild(cv); });
+  { const sn = P.seal !== false && typeof zzz_final_seal_now === 'function' ? zzz_final_seal_now(d.entry) : null;
+    if (sn) { const sb2 = document.createElement('div'); sb2.className = 'zzz-print-row'; sb2.style.cssText = 'display:flex;gap:12px;align-items:center;margin-top:14px;border-top:1px solid #999;padding-top:8px;font:12px sans-serif;color:#111';
+      const qq = document.createElement('div'); qq.style.cssText = 'width:30mm;flex:0 0 30mm'; qq.innerHTML = zzz_qr_svg(zzz_final_seal_link(sn.seal)); sb2.appendChild(qq);
+      const tx = document.createElement('div'); tx.textContent = '🔏 FINAL SEAL f' + sn.seal.f_no + (sn.seal.permanent ? ' ∞' : '') + ' · #' + sn.seal.entry_id + ' · ' + (sn.valid ? 'VALID' : 'NOT VALID') + ' when printed · signers: '
+        + (sn.seal.signers || []).join(', ') + ' · fingerprint ' + String(sn.seal.fingerprint || '').slice(0, 16) + ' · scan the QR - Verso shows whether it is valid now.'; sb2.appendChild(tx); host.appendChild(sb2); } }
   document.head.appendChild(st); document.body.appendChild(host);
   const done = () => { window.removeEventListener('afterprint', done); setTimeout(() => { host.remove(); st.remove(); }, 300); };
   window.addEventListener('afterprint', done);
