@@ -8094,6 +8094,7 @@ body{margin:0;color:#fff;font-family:sans-serif;}
   .zzzfin-btns { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
   .zzzfin-btn { background: #000; color: #D4AF37; border: 1px solid #D4AF37; border-radius: 14px; padding: 5px 10px; font-size: 11px; font-weight: 800; letter-spacing: .03em; }
   .zzzfin-btn.is-perm { color: #000; background: #D4AF37; }
+  .zzzfin-btn.is-seal { color: #000; background: linear-gradient(115deg, #f6e7b0, #ffffff 40%, #b9e6ff 55%, #f6e7b0); border-color: #D4AF37; }   
   .zzzfin-btn.is-red { color: #fca5a5; border-color: #ef4444; }
   .zzzfin-btn.is-ghost { color: #C0C0C0; border-color: #6b7280; }
   .zzzfin-btn:disabled { opacity: .5; }
@@ -15487,17 +15488,22 @@ function zzz_final_paint() {
 async function zzz_final_act(entryId, chip) {
   const id = Number(String(entryId || '').replace(/\D/g, ''));
   if (!id) return false;
-  const titles = { final: 'FINAL · MULTIVERIFICATION', permanent: 'PERMANENT FINAL · MULTIVERIFICATION', revoke: 'WITHDRAW MY CONSENT · MULTIVERIFICATION',
+  const titles = { final: 'FINAL · MULTIVERIFICATION', permanent: 'PERMANENT FINAL · MULTIVERIFICATION', final_seal: 'FINAL + 🔏 SEAL · MULTIVERIFICATION', permanent_seal: 'PERMANENT FINAL + 🔏 SEAL · MULTIVERIFICATION', revoke: 'WITHDRAW MY CONSENT · MULTIVERIFICATION',
     auto_on: 'AUTO FINAL · MULTIVERIFICATION', auto_off: 'AUTO FINAL OFF · MULTIVERIFICATION' };
   const prj = (() => { const f = zzz_final_fields(zzz6f29_entry_row_of(id)); return `${String(f.r2 || '').trim()} · ${String(f.r4 || '').trim()}`; })();
   const st0 = zzz_final_state(id) || {};
+
+  const sealedNow = (() => { const n = typeof zzz_final_seal_now === 'function' ? zzz_final_seal_now(id) : null; return !!(st0.disputed || (n && n.valid)); })();
   const texts = {
+    final_seal: `Your FINAL + 🔏 SEAL for record #${id}. When every user gave FINAL + SEAL, the record is locked AND gets the FINAL SEAL (with its QR). Withdrawing a sealed FINAL later = FINAL DISPUTE.`,
+    permanent_seal: `Your PERMANENT FINAL + 🔏 SEAL for record #${id}. It can never be withdrawn; the seal comes when every user gave FINAL + SEAL.`,
     final: st0.disputed ? `Your consent again for record #${id}. When every user's consent is valid again, the FINAL DISPUTE is resolved and the record is FINAL again.`
                         : `Your FINAL consent for record #${id}. When all its users gave FINAL, the record is locked: no TRASH, no delete, no changes (also privacy).`,
     permanent: `Your PERMANENT FINAL for record #${id}. It can never be withdrawn - the record is FINAL once all its users gave FINAL.`,
 
-    revoke: (st0.is_final || st0.disputed)
+    revoke: sealedNow
       ? `Please consider your FINAL DISPUTE wisely. Withdrawing your consent breaks the FINAL of record #${id}: it stays FINAL but is no longer valid, the record stays locked and private until resolved. The issue will be discreetly logged by the VERSO SYSTEM, stepping in on your behalf for the time needed to resolve it - without any detailed information, so only the appropriate authority will be able to resolve it. Every member who gave consent is told.`
+      : st0.is_final ? `Withdraw your FINAL consent for record #${id}. This FINAL has no 🔏 SEAL: the record is simply unlocked again (no dispute) and the users who gave FINAL are told.`
       : `Withdraw your FINAL consent for record #${id}. The record is not FINAL yet - only the owner is told.`,
     auto_on: `AUTO FINAL for project ${prj}: from now on you count as „gave FINAL“ in every FINAL request of this project - you are not asked each time. You can switch it off any time (records already FINAL stay FINAL).`,
     auto_off: `AUTO FINAL off for project ${prj}: from now on every FINAL of this project asks you again.`
@@ -15505,7 +15511,7 @@ async function zzz_final_act(entryId, chip) {
   const h = zzz_verso_fn_headers();
   if (!h) { zzz6f2_show_toast('Log in first - FINAL needs your Verso session.', 'warn'); return false; }
   for (let tries = 0; tries < 5; tries++) {
-    if (chip === 'revoke' && (st0.is_final || st0.disputed)) zzz6f2_show_toast('FINAL DISPUTE - please read the warning before you confirm.', 'warn');
+    if (chip === 'revoke' && sealedNow) zzz6f2_show_toast('FINAL DISPUTE - please read the warning before you confirm.', 'warn');
 
     const got = { phrase: '', ticket: await zzz_verse_ticket('final', titles[chip], texts[chip]) };
     if (!got.ticket) return false;
@@ -15531,8 +15537,8 @@ async function zzz_final_act(entryId, chip) {
       const s = r.state || {};
       zzzFinal.st[id] = s;
       zzz6f2_show_toast(chip === 'revoke'
-        ? (s.disputed ? `✓ Consent withdrawn - #${id} is in a FINAL DISPUTE (locked, private, logged for the authority).` : `✓ Consent withdrawn - only the owner of #${id} is told.`)
-        : (s.is_final ? `✓ #${id} is FINAL (f${s.f_no || 1}${s.permanent ? ', permanent' : ''}).` : s.disputed ? `✓ Consent given again - #${id} waits for the other users.` : `✓ FINAL saved - #${id} waits for the other users.`));
+        ? (s.disputed ? `✓ Consent withdrawn - #${id} is in a FINAL DISPUTE (locked, private, logged for the authority).` : st0.is_final ? `✓ Consent withdrawn - #${id} is unlocked again (no seal - no dispute).` : `✓ Consent withdrawn - only the owner of #${id} is told.`)
+        : (s.is_final ? `✓ #${id} is FINAL (f${s.f_no || 1}${s.permanent ? ', permanent' : ''})${/_seal$/.test(chip) ? ' - 🔏 SEAL when every user gave + SEAL' : ''}.` : s.disputed ? `✓ Consent given again - #${id} waits for the other users.` : `✓ FINAL saved - #${id} waits for the other users.`));
       zzz_final_paint();
       return true;
     }
@@ -15724,6 +15730,9 @@ function zzz_final_box(entryId) {
   const box = document.createElement('div'); box.className = 'zzzfin-box'; box.setAttribute('data-fin', String(id || ''));
   box.setAttribute('data-vlabel', 'TASK SETUP › TASK CONSENT - FINAL'); box.setAttribute('data-vkind', 'SETUP');
   const me = zzz10v1_normalize((zzz0r1_get_current_username() || '').trim());
+
+  let sealUsers = null; const loadSeal = async () => { try { const { data } = await sb.from('verso_task_values').select('id,username,chip,field').eq('entry_id', id).eq('type_id', 'final').eq('kind', 'consent').in('chip', ['final', 'permanent', 'revoke']).order('id', { ascending: true }).limit(2000);
+      const last = {}; (data || []).forEach(r => { last[zzz10v1_normalize(r.username)] = r; }); sealUsers = Object.keys(last).filter(u => last[u].chip !== 'revoke' && String(last[u].field || '').toLowerCase() === 'seal'); paint(); } catch (e) {} };
   const paint = () => {
     box.innerHTML = '';
     const h = document.createElement('div'); h.className = 'zzzfin-head'; h.textContent = 'TASK CONSENT - FINAL';
@@ -15735,7 +15744,10 @@ function zzz_final_box(entryId) {
     if (row && zzz_final_is_system(row)) line.textContent = 'FINAL by the system (ISSUES / LOGS) - never trashed or deleted.';
     else if (row && ZZZ_FINAL_EXCEPT.includes(String(zzz_final_fields(row).r5 || '').trim().toLowerCase())) line.textContent = 'Category media: only links - FINAL does not lock it (you manage your own media).';
     else if (!s) line.textContent = 'Loading…';
-    else if (s.is_final) line.textContent = `FINAL f${s.f_no || 1}${s.permanent ? ' · PERMANENT (never withdrawn)' : ''} · ${(s.need || []).join(', ')}`;
+    else if (s.is_final) { const sn = typeof zzz_final_seal_now === 'function' ? zzz_final_seal_now(id) : null;
+      const sealOn = !!(sn && sn.valid); const sw = (s.need || []).filter(u => sealUsers && !sealUsers.includes(zzz10v1_normalize(u)));
+      line.textContent = `FINAL f${s.f_no || 1}${s.permanent ? ' · PERMANENT (never withdrawn)' : ''} · ${(s.need || []).join(', ')}`
+        + (sealOn ? ' · 🔏 SEALED' : ' · no 🔏 SEAL (withdrawing unlocks it)' + (sealUsers && sealUsers.length ? ` · + SEAL: ${sealUsers.join(', ')}` + (sw.length ? ` · seal waits for: ${sw.join(', ')}` : '') : '')); }
     else if (s.disputed) {
       const waits = (s.need || []).filter(u => !(s.gave || []).includes(u));
       line.textContent = `FINAL f${s.f_no || 1} · DISPUTE (not valid) · locked + private until resolved · VERSO SYSTEM consent stands in for: ${(s.revoked || []).join(', ') || '-'} (DISPUTE)` + (waits.length ? ` · waits for: ${waits.join(', ')}` : '');
@@ -15750,17 +15762,21 @@ function zzz_final_box(entryId) {
     box.appendChild(line);
     const btns = document.createElement('div'); btns.className = 'zzzfin-btns';
     const mk = (txt, chip, tip, cls) => { const b = document.createElement('button'); b.type = 'button'; b.className = 'zzzfin-btn' + (cls ? ' ' + cls : ''); b.textContent = txt; b.title = tip;
-      b.addEventListener('click', async (e) => { e.stopPropagation(); b.disabled = true; await zzz_final_act(id, chip); await zzz_final_load(true, id); paint(); }); return b; };
+      b.addEventListener('click', async (e) => { e.stopPropagation(); b.disabled = true; await zzz_final_act(id, chip); await zzz_final_load(true, id); await loadSeal(); paint(); }); return b; };
     const part = s && (s.need || []).map(zzz10v1_normalize).includes(me);
     const gaveMe = s && (s.gave || []).map(zzz10v1_normalize).includes(me);
     const permMe = s && (s.perm_users || []).map(zzz10v1_normalize).includes(me);
     if (s && part && !gaveMe) {
-      btns.appendChild(mk(s.disputed ? 'GIVE CONSENT AGAIN' : 'FINAL · EVERY TIME', 'final', 'My FINAL consent for this record (MV PHRASE)'));
-      btns.appendChild(mk('PERMANENT FINAL', 'permanent', 'My permanent FINAL - never withdrawn (MV PHRASE)', 'is-perm'));
+
+      if (!s.disputed) btns.appendChild(mk('FINAL · EVERY TIME', 'final', 'My FINAL consent for this record - lock only, no seal (MV PHRASE)'));
+      btns.appendChild(mk(s.disputed ? '🔏 GIVE CONSENT AGAIN' : '🔏 FINAL + SEAL', 'final_seal', 'My FINAL + SEAL - the record gets the FINAL SEAL when every user gave + SEAL (MV PHRASE)', 'is-seal'));
+      btns.appendChild(mk('PERMANENT FINAL', 'permanent', 'My permanent FINAL - never withdrawn, no seal (MV PHRASE)', 'is-perm'));
+      btns.appendChild(mk('🔏 PERMANENT + SEAL', 'permanent_seal', 'My permanent FINAL + SEAL - never withdrawn (MV PHRASE)', 'is-perm'));
     }
+    if (s && part && gaveMe && sealUsers && !sealUsers.includes(me)) btns.appendChild(mk('🔏 ADD SEAL TO MY CONSENT', 'final_seal', 'Add + SEAL to my FINAL consent - the seal comes when every user has it (MV PHRASE)', 'is-seal'));
 
     if (s && part && gaveMe && !permMe) {
-      btns.appendChild(mk('WITHDRAW MY CONSENT', 'revoke', (s.is_final || s.disputed) ? 'FINAL DISPUTE: FINAL stays but is not valid, locked + private, logged for the authority (MV PHRASE)' : 'Withdraw before FINAL - only the owner is told (MV PHRASE)', 'is-red'));
+      btns.appendChild(mk('WITHDRAW MY CONSENT', 'revoke', (s.disputed || (s.is_final && typeof zzz_final_seal_now === 'function' && (zzz_final_seal_now(id) || {}).valid)) ? 'FINAL DISPUTE: the SEALED FINAL stays but is not valid, locked + private, logged for the authority (MV PHRASE)' : s.is_final ? 'FINAL without seal: the record is unlocked again, the users who gave FINAL are told (MV PHRASE)' : 'Withdraw before FINAL - only the owner is told (MV PHRASE)', 'is-red'));
     }
     if (s && !part) { const n = document.createElement('span'); n.className = 'zzzfin-note'; n.textContent = 'Only the owner and the users of this record give FINAL.'; btns.appendChild(n); }
 
@@ -15786,11 +15802,11 @@ function zzz_final_box(entryId) {
     }
     box.appendChild(btns);
     const n2 = document.createElement('div'); n2.className = 'zzzfin-note';
-    n2.textContent = 'FINAL = all users gave it; then no TRASH, no delete, no changes (also privacy). Withdrawing a consent after FINAL = FINAL DISPUTE: the VERSO SYSTEM consent stands in, the record is locked and private, logged by VERSO SYSTEM, until every consent is valid again. Each step needs your MV PHRASE. Lines f1, f2 … are written in SUBS by VERSO SYSTEM.';
+    n2.textContent = 'FINAL = all users gave it; then no TRASH, no delete, no changes (also privacy). FINAL alone = lock only: withdrawing a consent unlocks the record again. FINAL + 🔏 SEAL = lock + FINAL SEAL (QR): withdrawing a consent of a SEALED FINAL = FINAL DISPUTE - the VERSO SYSTEM consent stands in, the record is locked and private, logged by VERSO SYSTEM, until every user consents again. AUTO FINAL never gives a seal.';
     box.appendChild(n2);
   };
   box._repaint = paint;
-  paint();
+  paint(); if (id) loadSeal();
   if (id) zzz_final_load(true, id).then(paint);
   return box;
 }
@@ -61426,7 +61442,7 @@ function zzz2rws_queue_sync() {
   zzz2rws_sync_gold();
 })();
 
-const VERSO_BUILD = '2026-12-07 19:37';
+const VERSO_BUILD = '2026-12-07 20:16';
 
 const ZZZ_DEV_AUTO_UPDATE = true;
 let zzzDevAuSig = null, zzzDevAuAt = 0, zzzDevAuBusy = false;
