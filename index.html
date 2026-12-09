@@ -32925,7 +32925,7 @@ function zzz_verse_ask(ch, title, text, altLabel) {
     b.appendChild(lab);
     if (isVerse) {
       const hint = document.createElement('div'); hint.className = 'zzz-media-diss-s'; hint.setAttribute('data-mv-opt', '1');
-      hint.textContent = 'Word ' + ch.positions[0] + ' and word ' + ch.positions[1] + ' of your verse (' + ch.words + ' words), typed together - e.g. „pekný deň“ → peknyden. Between the letters you may put any sign that is not a letter or a digit (space . - @ # …) - Verso ignores it.'
+      hint.textContent = 'Word ' + ch.positions[0] + ' and word ' + ch.positions[1] + ' of your verse' + (ch.words ? ' (' + ch.words + ' words)' : '') + ', typed together - e.g. „pekný deň“ → peknyden. Between the letters you may put any sign that is not a letter or a digit (space . - @ # …) - Verso ignores it.'
       b.appendChild(hint);
     }
     const inp = zzz_vkb_make_secret('versoVerseAnswerInput', 'entry-cell zzz6f36-login-local-input', isVerse ? 'VERSE WORDS' : 'MV PHRASE', isVerse ? 'both words together' : 'your MV PHRASE');
@@ -61572,7 +61572,7 @@ function zzz2rws_queue_sync() {
   zzz2rws_sync_gold();
 })();
 
-const VERSO_BUILD = '2026-12-09 04:23';
+const VERSO_BUILD = '2026-12-09 16:21';
 
 const ZZZ_DEV_AUTO_UPDATE = true;
 let zzzDevAuSig = null, zzzDevAuAt = 0, zzzDevAuBusy = false;
@@ -77580,6 +77580,7 @@ function zzz10dm_build_row() {
         : 'Foreign device - nothing is stored on this device';
       chip.addEventListener('click', () => {
         zzz10dmPending = key;
+        if (key === 'foreign') { try { zzz6f2_show_toast('FOREIGN device: type your FOREIGN VERSE instead of the password (preferred - you change it any time on the Overse page › MY SETUP). The password works too.', 'info', 7000); } catch (e) {} }
         row.querySelectorAll('.zzz10dm-chip').forEach(c => c.classList.toggle('zzz10dm-on', c.dataset.mode === key));
 
         if (typeof zzz_vkb_remount_all === 'function') zzz_vkb_remount_all();
@@ -78281,7 +78282,8 @@ async function zzz_overse_login(username, password) {
   const mode = zzz10dmPending;
 
   const loginCall = async (pass) => zzz_overse_call({ action: 'login', client: 'verso', username: u, password, dk: (await zzz_dk_sign(u)) || undefined,
-    deviceId: zzz_device_id(), keepSignedIn: mode === 'my', trusted: mode === 'trusted' ? true : undefined, puzzlePass: pass || undefined });
+    deviceId: zzz_device_id(), keepSignedIn: mode === 'my', trusted: mode === 'trusted' ? true : undefined, puzzlePass: pass || undefined,
+    orForeignVerse: mode === 'foreign' ? true : undefined });
   const early = window.zzzEarlyChain && window.zzzEarlyChain.api === 'overse' && Date.now() - window.zzzEarlyChain.at < 4 * 60 * 1000 ? window.zzzEarlyChain.pass : null; window.zzzEarlyChain = null;
   let r = await loginCall(early);
   let zzzOvPass = r && r.ok === true && early ? early : null;
@@ -78313,15 +78315,30 @@ async function zzz_overse_login(username, password) {
     }
     if (!tok) return { verified: false, reason: 'mv_not_confirmed' };
   }
+
+  let viaVerse = false;
   for (let tries = 0; tries < 5 && !tok; tries++) {
-    const v = await zzz_verse_ask({ mode: 'phrase' }, 'Overse · MV PHRASE', 'Overse login: your MV PHRASE finishes it. Forgotten? Cancel and use RECOVERY.', null);
-    if (v == null) return { verified: false, reason: 'mv_not_confirmed' };
-    zzz6f2_show_toast('Checking…');
-    const m = await zzz_overse_call({ action: 'mv', pending: r.pending, phrase: v });
-    if (m && m.ok === true && m.overseToken) { tok = m.overseToken; okPhrase = v; ovMark = m.mark || null; ovUnv = m.unverified || null; break; }
+    let m;
+    if (viaVerse) {
+      const ch = await zzz_overse_call({ action: 'verse_challenge', purpose: 'check', username: u });
+      if (!ch || ch.ok !== true || !Array.isArray(ch.positions)) { zzz6f2_show_toast(ch && ch.phrase ? 'Your account has no verse yet - use your MV PHRASE.' : 'Overse cannot ask the verse now - use your MV PHRASE.', 'warn', 4000); viaVerse = false; continue; }
+      const w = await zzz_verse_ask({ mode: 'verse', positions: ch.positions, verses: 1, verse_no: 1 }, 'Overse · VERSE', 'Overse login: 2 words of your verse finish it.', 'MV PHRASE');
+      if (w == null) return { verified: false, reason: 'mv_not_confirmed' };
+      if (typeof w === 'object' && w.alt) { viaVerse = false; tries--; continue; }
+      zzz6f2_show_toast('Checking…');
+      m = await zzz_overse_call({ action: 'mv', pending: r.pending, challenge: ch.challenge, joined: w });
+    } else {
+      const v = await zzz_verse_ask({ mode: 'phrase' }, 'Overse · MV PHRASE', 'Overse login: your MV PHRASE finishes it. Don\'t know it? VERSE WORDS. Forgotten both? RECOVERY.', 'VERSE WORDS');
+      if (v == null) return { verified: false, reason: 'mv_not_confirmed' };
+      if (typeof v === 'object' && v.alt) { viaVerse = true; tries--; continue; }
+      zzz6f2_show_toast('Checking…');
+      m = await zzz_overse_call({ action: 'mv', pending: r.pending, phrase: v });
+      if (m && m.ok === true && m.overseToken) okPhrase = v;
+    }
+    if (m && m.ok === true && m.overseToken) { tok = m.overseToken; ovMark = m.mark || null; ovUnv = m.unverified || null; break; }
     const why = m && m.reason;
     if (why === 'mv_locked' || why === 'no_login' || why === 'overse_unreachable') return { verified: false, reason: why };
-    zzz6f2_show_toast('Wrong MV PHRASE - try again.', 'warn', 3500);
+    zzz6f2_show_toast(viaVerse ? 'Wrong verse words - try again (new words).' : 'Wrong MV PHRASE - try again.', 'warn', 3500);
   }
   if (!tok) return { verified: false, reason: 'mv_not_confirmed' };
 
