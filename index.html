@@ -7822,6 +7822,8 @@ body{margin:0;color:#fff;font-family:sans-serif;}
   .zzz-media-listhead .zzz-media-tools { flex: 0 0 auto; }
   .zzz-media-grip.is-qnext { background: #1e7e34 !important; color: #fff !important; }   
   .zzz-media-grip.is-qnext::after { content: '\25B6  NEXT'; font-weight: 800; margin-left: 8px; }
+  #zzzMediaWin.is-drop-play .zzz-media-nowrow, #zzzMediaWin.is-drop-play .zzz-media-slot { outline: 3px solid #22c55e !important; border-radius: 12px; }   
+  #zzzMediaWin.is-drop-play .zzz-media-now::before { content: '\25B6  PLAY HERE \00B7 '; color: #22c55e; font-weight: 800; }
   .zzz-media-bar .zzz-media-listb.is-on { background: #D4AF37; color: #111; }   
   .zzz-media-org { max-width: 420px; width: calc(100vw - 28px); max-height: 82vh; display: flex; flex-direction: column; }
   .zzz-media-org-l { overflow-y: auto; max-height: 55vh; }
@@ -61611,7 +61613,7 @@ function zzz2rws_queue_sync() {
   zzz2rws_sync_gold();
 })();
 
-const VERSO_BUILD = '2026-12-09 19:30';
+const VERSO_BUILD = '2026-12-09 20:31';
 
 const ZZZ_DEV_AUTO_UPDATE = true;
 let zzzDevAuSig = null, zzzDevAuAt = 0, zzzDevAuBusy = false;
@@ -68742,7 +68744,8 @@ function zzz_media_bind_rowdrag(r, it, redraw) {
     if (e.cancelable) e.preventDefault();
     dy = t.clientY - y0; r.style.transform = 'translateY(' + dy + 'px)';
     zzz_media_org_over(r, t.clientX, t.clientY);
-    { const g = document.querySelector('#zzzMediaWin .zzz-media-grip'); if (g) g.classList.toggle('is-qnext', t.clientY < g.getBoundingClientRect().bottom + 6); }
+    { const g = document.querySelector('#zzzMediaWin .zzz-media-grip'); if (g) { const gb = g.getBoundingClientRect(), up = t.clientY < gb.top - 2;
+        g.classList.toggle('is-qnext', !up && t.clientY < gb.bottom + 6); const w = document.getElementById('zzzMediaWin'); if (w) w.classList.toggle('is-drop-play', up); } }
   }, { passive: false });
   const end = () => {
     clearTimeout(arm);
@@ -68752,6 +68755,9 @@ function zzz_media_bind_rowdrag(r, it, redraw) {
     const list = r.parentNode; const rows = list ? Array.from(list.querySelectorAll('.zzz-media-row[data-mid]')) : [];
     const mid = top0 + r.offsetHeight / 2 + dy;
     { const g = document.querySelector('#zzzMediaWin .zzz-media-grip'); if (g) g.classList.remove('is-qnext');
+      const w = document.getElementById('zzzMediaWin'); if (w) w.classList.remove('is-drop-play');
+
+      if (g && mid < g.getBoundingClientRect().top - 2) { reset(); r._zzzSwiped = true; setTimeout(() => { r._zzzSwiped = false; }, 400); zzz_media_drop_play(it); return; }
       if (g && mid < g.getBoundingClientRect().bottom + 6) { reset(); r._zzzSwiped = true; setTimeout(() => { r._zzzSwiped = false; }, 400); zzz_media_queue_next(it); return; } }
     reset(); r._zzzSwiped = true; setTimeout(() => { r._zzzSwiped = false; }, 400);
     if (Math.abs(dy) < 8 || !rows.length) return;
@@ -68762,7 +68768,16 @@ function zzz_media_bind_rowdrag(r, it, redraw) {
     zzz_media_order_save(zzz_media_okey(), order);
     redraw();
   };
-  r.addEventListener('touchend', end); r.addEventListener('touchcancel', () => { clearTimeout(arm); reset(); zzz_media_org_over(null); });
+  r.addEventListener('touchend', end); r.addEventListener('touchcancel', () => { clearTimeout(arm); reset(); zzz_media_org_over(null); const w = document.getElementById('zzzMediaWin'); if (w) w.classList.remove('is-drop-play'); });
+}
+function zzz_media_drop_play(it) {
+  if (!it || !it.link) return;
+  zzz_haptic_pulse(25);
+  if (zzz_tv_is(it.link)) { zzz_media_play(it); return; }
+  zzzMedia.barPlayAt = Date.now();
+  zzz_media_play(it, zzz_media_tablist().filter(x => x.link));
+  const w = document.getElementById('zzzMediaWin'); if (w) { if (w.classList.contains('is-notabs')) w.classList.remove('is-notabs'); zzz_media_psize(w, 2); }
+  zzz6f2_show_toast('\u25B6 ' + (zzz_media_title(it) || '#' + it.num) + ' - here in MEDIA CENTER', 'ok', 1600);
 }
 
 let zzzMediaFeedEl = null;
@@ -68774,7 +68789,8 @@ function zzz_media_org_over(row, x, y) {
   const pe = row.style.pointerEvents; row.style.pointerEvents = 'none';
   let el = null; try { el = document.elementFromPoint(x, y); } catch (e) {}
   row.style.pointerEvents = pe;
-  const tg = el && el.closest ? el.closest('.zzz-media-tab[data-tab]:not(.is-actual), .zzz-media-row[data-org-pls]') : null;
+
+  const tg = el && el.closest ? el.closest('.zzz-media-tab[data-tab], .zzz-media-row[data-org-pls]') : null;
   if (tg === zzzMediaFeedEl) return;
   if (zzzMediaFeedEl) zzzMediaFeedEl.classList.remove('is-feed-on');
   zzzMediaFeedEl = tg; if (tg) { tg.classList.add('is-feed-on'); zzz_haptic_pulse(10); }
@@ -68788,7 +68804,8 @@ async function zzz_media_org_drop(it, tg, row, redraw) {
   const w0 = zzz_media_tagw(it.tags).filter(t => t !== 'trash');
   if (w0.indexOf(tag) >= 0) { flash(false); zzz6f2_show_toast('#' + it.num + ' is already in ' + where + '.', 'warn'); return; }
   const add = [tag].concat(tag.indexOf('pls:') === 0 && zzzMedia.tab !== 'ACTUAL' && w0.indexOf(zzzMedia.tab.toLowerCase()) < 0 ? [zzzMedia.tab.toLowerCase()] : []);
-  if (await zzz_media_set_tags(it, w0.concat(add))) { flash(true); zzz_haptic_pulse(30); zzz6f2_show_toast('#' + it.num + ' added to ' + where + '.', 'ok'); setTimeout(() => { try { redraw(); } catch (e) {} }, 900); }
+  if (await zzz_media_set_tags(it, w0.concat(add))) { flash(true); zzz_haptic_pulse(30); zzz6f2_show_toast('#' + it.num + ' added to ' + where + (tag === 'actual' ? ' - MM / MMM play it' : '') + '.', 'ok'); setTimeout(() => { try { redraw(); } catch (e) {} }, 900);
+    if (tag === 'actual') try { zzz_media_box_put && zzz_media_box_put(true); } catch (e) {} }
   else flash(false);
 }
 
@@ -72455,10 +72472,10 @@ setInterval(zzz_media_actpls_to_app, 6000);
 const ZZZ_GATE_APP = 429;
 const ZZZ_MCWIN_APP = 434;
 function zzz_media_box_item(x) { const o = { t: zzz_media_title(x).slice(0, 80), u: x.link, s: zzz_media_stat(x) }; if (zzz_media_tagw(x.tags).includes('fav')) o.f = 1; const d = zzz_media_day(x); if (d) o.d = d; return o; }
-async function zzz_media_box_put() {
+async function zzz_media_box_put(force) {
   try {
     if (!zzz_media_me() || !zzzMedia.all || zzzMedia.loadedOf !== zzz_media_me() || typeof sb === 'undefined' || !sb) return;
-    if (Date.now() - (zzzMedia.boxAt || 0) < 60000) return;
+    if (!force && Date.now() - (zzzMedia.boxAt || 0) < 60000) return;
     const ok = (x) => x && x.link && !x.trash && !x.plsDef && zzz_media_tagw(x.tags).indexOf('private') < 0 && !zzz_media_in_tab(x, 'PRIVATE') && zzz_media_app_playable(x, false);
     const all = (zzzMedia.list || []).filter(ok);
     const act = zzz_media_actual_of(zzzMedia.list || []).filter(ok).slice(0, 300).map(zzz_media_box_item);
@@ -74452,9 +74469,11 @@ async function zzz_tv_play(it) {
   if (inVerso) {
     try { const tk = await zzz_tv_call('tv_play', { source_id: p.src, kind: p.kind, stream_id: p.id, ext: p.ext || undefined, ticket: true });
       const nm = String((it && (it.name || it.title)) || 'TV').slice(0, 100);
-      if (zzz_native_cmd('intent://quick/tvplay?k=' + encodeURIComponent(tk.ticket) + '&t=' + encodeURIComponent(nm) + '&l=' + encodeURIComponent((it && it.link) || ''))) {
+
+      const own = !!document.getElementById('zzzMediaWin');
+      if (zzz_native_cmd('intent://quick/tvplay?k=' + encodeURIComponent(tk.ticket) + '&t=' + encodeURIComponent(nm) + '&l=' + encodeURIComponent((it && it.link) || '') + (own ? '&w=1' : ''))) {
         try { if (it && it.id && typeof zzz_media_hist_add === 'function') zzz_media_hist_add(it); } catch (e) {}
-        zzz6f2_show_toast('📺 ' + nm + ' · VERSO PLAYER', 'ok', 1800); return; }
+        zzz6f2_show_toast('📺 ' + nm + (own ? ' · own window (▣ FLOAT)' : ' · VERSO PLAYER'), 'ok', 1800); return; }
     } catch (e) { zzz6f2_show_toast('📺 ' + zzz_tv_err(e) + ' - trying Televizo…', 'warn', 2600); }
   }
   let r; try { r = await zzz_tv_call('tv_play', { source_id: p.src, kind: p.kind, stream_id: p.id, ext: p.ext || undefined }); }
@@ -76247,7 +76266,7 @@ function zzz14b17_is_android() {
   return /Linux/i.test(ua) && !/CrOS/i.test(ua) && (navigator.maxTouchPoints || 0) > 0;
 }
 
-const ZZZ14B17_APP_LATEST = 539;
+const ZZZ14B17_APP_LATEST = 541;
 
 function zzz_canon_url() {
   try {
