@@ -32002,7 +32002,8 @@ async function zzz_verse_call(payload, noSession) {
 function zzz_verse_words(s) { return String(s || '').normalize('NFKD').replace(/\p{M}/gu, '').toLowerCase().replace(/[^\p{L}\p{N}\s]/gu, ' ').split(/\s+/).filter(Boolean); }
 function zzz_verse_why(r) {
   const x = (r && r.reason) || '';
-  return ({ wrong_verse: 'Wrong words' + (r && r.attemptsLeft != null ? ' (' + r.attemptsLeft + ' left)' : '') + '.', wrong_mv_phrase: 'Wrong MV PHRASE' + (r && r.attemptsLeft != null ? ' (' + r.attemptsLeft + ' left)' : '') + '.',
+  return ({ verse_wrong: 'The 2 words of your verse are not right - a new question is shown.', verse_words_needed: 'This change needs 2 words of your verse too.', verse_expired: 'The verse question expired - a new one is shown.',
+    wrong_verse: 'Wrong words' + (r && r.attemptsLeft != null ? ' (' + r.attemptsLeft + ' left)' : '') + '.', wrong_mv_phrase: 'Wrong MV PHRASE' + (r && r.attemptsLeft != null ? ' (' + r.attemptsLeft + ' left)' : '') + '.',
     locked: 'Locked for ' + ((r && r.minutes) || 15) + ' min (5 wrong tries) - an e-mail was sent to you.', my_device_only: 'Only on MY DEVICE - this is a TRUSTED SESSION.', challenge_expired: 'The question expired - ask again.', too_many_requests: 'Too many questions in 10 min - wait a moment.',
     chain_check_cancelled: 'Overse CHAIN CHECK was closed.', chain_check_required: 'Overse CHAIN CHECK is needed - try again.',
     no_session: 'Log in to Verso first.', network: 'No connection - try again.', mv_needed: 'The verification expired (a step needs it within 2 min) - start again.', verse_too_short: 'A verse needs at least 7 words' + (r && r.words != null ? ' (now ' + r.words + ')' : '') + '.',
@@ -33239,6 +33240,27 @@ function zzz4r7_verse_full_dialog(done, mode) {
   setTimeout(() => { try { inp.click(); } catch (e) {} }, 80);
 }
 
+async function zzz_verse_words_q() {
+  let r = null; try { r = await zzz_verse_call({ action: 'challenge', purpose: 'verse' }); } catch (e) { r = null; }
+  return r && r.success && r.mode === 'verse' && Array.isArray(r.positions) ? { id: r.challenge_id, positions: r.positions } : null;
+}
+function zzz_verse_words_dialog(title) {
+  return new Promise(async (resolve) => {
+    const q = await zzz_verse_words_q(); if (!q) { resolve({}); return; }
+    const o = document.createElement('div'); o.className = 'zzz-media-confirm zzzfin-mv'; o.setAttribute('data-zzz-nodraft', '1');
+    const b = document.createElement('div'); b.className = 'zzz-media-confirm-box zzzfin-mv-box'; b.setAttribute('data-5s', 'VERSE VERIFICATION'); b.setAttribute('data-zzz-secure', '1');
+    const t = document.createElement('div'); t.className = 'zzzfin-mv-title'; t.textContent = title; b.appendChild(t);
+    const sub = document.createElement('div'); sub.className = 'zzz-media-confirm-text'; sub.textContent = 'Word ' + q.positions[0] + ' and word ' + q.positions[1] + ' of your verse, typed together (*). Overse checks them with the change.'; b.appendChild(sub);
+    const f = zzz_vkb_make_secret('versoVerseWordsHv', 'entry-cell zzz6f36-login-local-input', 'VERSE WORDS', 'word ' + q.positions[0] + ' + word ' + q.positions[1]); f.style.margin = '4px 0'; b.appendChild(f);
+    const row = document.createElement('div'); row.className = 'zzz-media-confirm-row';
+    const y = document.createElement('button'); y.type = 'button'; y.className = 'zzz-media-btn is-on'; y.textContent = 'CONFIRM';
+    let done = false; const end = (v) => { if (done) return; done = true; try { f.value = ''; } catch (e) {} o.remove(); resolve(v); };
+    y.addEventListener('click', () => { const j = String(f.value || '').trim(); if (!j) { f.style.borderColor = '#ff5a5a'; return; } end({ verseChallenge: q.id, verseJoined: j }); });
+    new MutationObserver((x, obs) => { if (!o.isConnected) { obs.disconnect(); end(null); } }).observe(document.body, { childList: true });
+    f._vkbOk = y; row.append(y); b.appendChild(row); o.appendChild(b); document.body.appendChild(o);
+    setTimeout(() => { try { f.click(); } catch (e) {} }, 80);
+  });
+}
 function zzz_verse_change_dialog(count) {
   return new Promise((resolve) => {
     const o = document.createElement('div'); o.className = 'zzz-media-confirm zzzfin-mv'; o.setAttribute('data-zzz-nodraft', '1');
@@ -33251,6 +33273,11 @@ function zzz_verse_change_dialog(count) {
     const lab = (x) => { const d = document.createElement('div'); d.style.cssText = 'font-size:11px;font-weight:700;color:#D4AF37;margin-top:4px'; d.innerHTML = ''; d.textContent = x + ' '; const st = document.createElement('span'); st.textContent = '*'; st.style.color = '#ff5a5a'; d.appendChild(st); b.appendChild(d); };
     lab('CURRENT PASSWORD'); const pw = zzz_vkb_make_secret('versoVerseChgPw', 'entry-cell zzz6f36-login-local-input', 'CURRENT PASSWORD', 'your current password'); b.appendChild(pw);
     lab('MV PHRASE'); const ph = zzz_vkb_make_secret('versoVerseChgPhrase', 'entry-cell zzz6f36-login-local-input', 'MV PHRASE', 'your MV PHRASE'); b.appendChild(ph);
+
+    const hvLab = document.createElement('div'); hvLab.style.cssText = 'font-size:11px;font-weight:700;color:#D4AF37;margin-top:4px'; hvLab.textContent = 'CURRENT VERSE · 2 WORDS'; b.appendChild(hvLab);
+    const hv = zzz_vkb_make_secret('versoVerseChgHv', 'entry-cell zzz6f36-login-local-input', 'CURRENT VERSE · 2 WORDS', 'two words of your current verse'); b.appendChild(hv);
+    let hvQ = null; const hvNew = async () => { hvQ = await zzz_verse_words_q(); hvLab.textContent = hvQ ? 'CURRENT VERSE · WORD ' + hvQ.positions[0] + ' + WORD ' + hvQ.positions[1] + ' (typed together) ' : 'CURRENT VERSE · 2 WORDS '; const st = document.createElement('span'); st.style.color = '#ff5a5a'; st.textContent = '*'; hvLab.appendChild(st); hvLab.style.display = hv.style.display = hvQ ? '' : 'none'; };
+    hvNew();
     lab('NEW VERSE'); const v1 = zzz_vkb_make_secret('versoVerseChgNew', 'entry-cell zzz6f36-login-local-input', 'NEW VERSE', 'the whole new verse, words with spaces'); b.appendChild(v1);
     lab('VERSE AGAIN'); const v2 = zzz_vkb_make_secret('versoVerseChgNew2', 'entry-cell zzz6f36-login-local-input', 'VERSE AGAIN', 'the same new verse once more'); b.appendChild(v2);
     const fields = [pw, ph, v1, v2];
@@ -33273,7 +33300,9 @@ function zzz_verse_change_dialog(count) {
       if (zzz_verse_words(v).length < 7) { v1.style.borderColor = '#ff5a5a'; say('A verse needs at least 7 words (now ' + zzz_verse_words(v).length + ').', false); return; }
       if (zzz_verse_words(v).join(' ') !== zzz_verse_words(String(v2.value || '')).join(' ')) { v2.style.borderColor = '#ff5a5a'; say('The two new verses are not the same - write it again in VERSE AGAIN.', false); return; }
       y.disabled = true; msg.style.display = 'none'; zzz6f2_show_toast('Checking…');
-      const r = await zzz_verse_call({ action: 'change_verse', password: String(pw.value || ''), phrase: String(ph.value || ''), verse: v });
+      if (hvQ && !String(hv.value || '').trim()) { hv.style.borderColor = '#ff5a5a'; say('Write the 2 words of your current verse.', false); return; }
+      const hvB = hvQ ? { verseChallenge: hvQ.id, verseJoined: String(hv.value || '') } : {}; try { hv.value = ''; } catch (e) {}
+      const r = await zzz_verse_call(Object.assign({ action: 'change_verse', password: String(pw.value || ''), phrase: String(ph.value || ''), verse: v }, hvB));
       y.disabled = false;
       if (r && r.success) {
         zzz4r7_uk_rewrap('verse', v);
@@ -33283,6 +33312,8 @@ function zzz_verse_change_dialog(count) {
         return;
       }
       if (r && (r.reason === 'wrong_credentials' || r.reason === 'locked')) { pw.style.borderColor = '#ff5a5a'; ph.style.borderColor = '#ff5a5a'; }
+      if (hvQ) await hvNew();
+      if (r && ['verse_wrong', 'verse_words_needed', 'verse_expired'].includes(r.reason)) hv.style.borderColor = '#ff5a5a';
       say(zzz_verse_why(r), false);
       if (r && r.reason === 'locked') y.disabled = true;
     });
@@ -61613,7 +61644,7 @@ function zzz2rws_queue_sync() {
   zzz2rws_sync_gold();
 })();
 
-const VERSO_BUILD = '2026-12-10 01:04';
+const VERSO_BUILD = '2026-12-10 01:17';
 
 const ZZZ_DEV_AUTO_UPDATE = true;
 let zzzDevAuSig = null, zzzDevAuAt = 0, zzzDevAuBusy = false;
@@ -79163,10 +79194,13 @@ function zzz10m2_render_login_setup(body) {
         const mvTk = await zzz_verse_ticket('phrase', 'CHANGE MV PHRASE · VERIFICATION', 'Type your OLD MV PHRASE. Forgot it? Use RECOVERY on the login screen (token + 2 words of your verse). An e-mail is sent to you.');
         if (!mvTk) return;
       }
+
+      let hvP = {};
+      if (!(firstTry && firstTry.success)) { hvP = await zzz_verse_words_dialog('CHANGE MV PHRASE · YOUR VERSE'); if (hvP === null) return; }
       phraseConfirmBtn.disabled = true;
       try {
         const resp = { status: 200 };
-        const result0 = (firstTry && firstTry.success) ? firstTry : await zzz_verse_call({ action: 'set_phrase', newPhrase: mvPhrase, password: firstPw });
+        const result0 = (firstTry && firstTry.success) ? firstTry : await zzz_verse_call(Object.assign({ action: 'set_phrase', newPhrase: mvPhrase, password: firstPw }, hvP));
         const result = Object.assign({}, result0 || {});
         if (result.success) {
           phraseInput.value = ''; phraseInput2.value = '';
@@ -79181,7 +79215,7 @@ function zzz10m2_render_login_setup(body) {
             phrase_too_short: 'the phrase must have at least 4 letters',
             password_and_phrase_required: 'missing password or phrase',
             username_required: 'the account name is missing - log out and log in again', mv_needed: 'the verification expired (2 min) - try again',
-            same_phrase: 'it is the same as the old one', locked: 'locked for 15 min (5 wrong tries)', overse_unreachable: 'Overse is not reachable now - try again later', phrase_too_long: 'max. 300 characters', no_session: 'log in first', network: 'no connection'
+            same_phrase: 'it is the same as the old one', verse_wrong: 'the 2 verse words are not right', verse_words_needed: 'it needs 2 words of your verse too', verse_expired: 'the verse question expired - try again', locked: 'locked for 15 min (5 wrong tries)', overse_unreachable: 'Overse is not reachable now - try again later', phrase_too_long: 'max. 300 characters', no_session: 'log in first', network: 'no connection'
           }[result.reason || result.error] || (/mv_needed/.test(JSON.stringify(result)) ? 'the verification expired (2 min) - try again' : null) || (console.warn('[Zzz13-MV] reason', result.reason || result.error || resp.status), 'unknown reason');
           zzz6f2_show_toast(`MV phrase not saved - ${reasonText}.`, 'warn');
         }
