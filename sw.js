@@ -18,6 +18,8 @@ self.addEventListener('activate', (e) => {
 
 self.addEventListener('fetch', (e) => {
   const req = e.request;
+
+  if (req.method === 'POST' && new URL(req.url).pathname === '/share-in') { e.respondWith(versoSwShareIn(req)); return; }
   if (req.method !== 'GET') return;
   const url = new URL(req.url);
   if (url.origin !== self.location.origin) return;
@@ -255,6 +257,22 @@ self.addEventListener('push', (e) => {
     if (visible) return;
   })());
 });
+
+async function versoSwShareIn(req) {
+  let n = 0;
+  try {
+    const fd = await req.formData();
+    const files = fd.getAll('files').filter((f) => f && typeof f === 'object' && typeof f.size === 'number');
+    const c = await caches.open('verso-share-in'); const batch = Date.now().toString(36);
+    for (const f of files.slice(0, 60)) {
+      await c.put('/share-in/' + batch + '/' + n, new Response(f, { headers: { 'Content-Type': f.type || 'application/octet-stream', 'X-Name': encodeURIComponent(String(f.name || 'file').slice(0, 180)) } })); n++;
+    }
+  } catch (er) {}
+  let q = 'share-in=' + n;
+  try { const wins = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
+    for (const w of wins) { const u = new URL(w.url); const a = u.searchParams.get('app'), v = u.searchParams.get('v'); if (a) { q = 'app=' + encodeURIComponent(a) + (v ? '&v=' + encodeURIComponent(v) : '') + '&' + q; break; } } } catch (er) {}
+  return Response.redirect(new URL('./?' + q, self.registration.scope).href, 303);
+}
 
 self.addEventListener('message', (e) => {
   const m = e.data || {};
