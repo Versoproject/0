@@ -268,6 +268,9 @@ async function versoSwShareIn(req) {
       await c.put('/share-in/' + batch + '/' + n, new Response(f, { headers: { 'Content-Type': f.type || 'application/octet-stream', 'X-Name': encodeURIComponent(String(f.name || 'file').slice(0, 180)) } })); n++;
     }
   } catch (er) {}
+
+  try { const open = (await self.clients.matchAll({ type: 'window' })).filter((w) => new URL(w.url).origin === self.location.origin);
+    if (n && open.length) { open.forEach((w) => { try { w.postMessage({ type: 'verso-share-in', n }); } catch (er) {} }); return new Response(null, { status: 204 }); } } catch (er) {}
   let q = 'share-in=' + n;
   try { const wins = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
     for (const w of wins) { const u = new URL(w.url); const a = u.searchParams.get('app'), v = u.searchParams.get('v'); if (a) { q = 'app=' + encodeURIComponent(a) + (v ? '&v=' + encodeURIComponent(v) : '') + '&' + q; break; } } } catch (er) {}
