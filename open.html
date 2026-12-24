@@ -238,7 +238,7 @@ textarea{flex:1;min-height:46px;max-height:140px;resize:none;padding:10px 12px;b
     if (packs) { row('🔒 Napísať súkromne', 'Podrž meno. Môžeš pridať ďalšie mená ťuknutím. Správu prečítajú iba vybraní, ostatní ju neuvidia.'); row('📢 Označiť, ale pre všetkých', 'Po podržaní mena ťukni na „Pre všetkých“.'); row('Odpovedať súkromne', 'Ťukni na „🔒 iba …“ v súkromnej správe.'); }
     else row('📢 Označiť viacerých', 'Podrž meno a ťuknutím pridaj ďalšie. Správu prečítajú všetci.');
     row('@ Iba správy pre teba', 'Ťukni na svoje meno (ty). Uvidíš iba správy, kde ťa niekto označil' + (packs ? ', a súkromné' : '') + '. Ďalším ťuknutím sa vrátia všetky.');
-    if (mus) row('🎵 Hudba', '🔊 ju stlmí, ⏸ zastaví, iba u teba. Telefón si to zapamätá, kým ju znova nepustíš.');
+    if (mus) row('🎵 Hudba', '🔊 ju stlmí, ⏸ zastaví, iba u teba. Telefón si to zapamätá, kým ju znova nepustíš. Zastavíš ju aj v lište upozornení telefónu.');
     row('📲 Chat na plochu', 'Ťukni na 📲 a postupuj podľa návodu.');
     row('Súkromie', 'Prenos správ je šifrovaný. Nie je to šifrovanie medzi telefónmi ako vo WhatsAppe, preto sem nepíš heslá.');
     var nb = null, wb = null; if (edit) { nb = el('button', '✎ Zmeniť moje meno', 'big alt'); nb.onclick = nameCard; row('🗑 Zmazať svoju správu', 'Ťukni na ňu a potvrď.'); if (!owner) { wb = el('button', '🗑 Zmazať všetko moje', 'big red'); wb.onclick = wipeCard; } }
@@ -279,15 +279,21 @@ textarea{flex:1;min-height:46px;max-height:140px;resize:none;padding:10px 12px;b
 
   var mus = null, YT = 'https://www.youtube-nocookie.com';
   function musOff() { return get('verso_open_mus_off') === '1'; } function musMuted() { return get('verso_open_mus_mute') === '1'; }
-  function musEnd() { if (!mus) return; clearTimeout(mus.t); mus = null; $('musbox').textContent = ''; $('mus').hidden = true; }
+  function musEnd() { if (!mus) return; clearTimeout(mus.t); mus = null; $('musbox').textContent = ''; $('mus').hidden = true; musShade(); }
   function musSync(v) {
     if (typeof v !== 'number') return musEnd(); if (mus && (mus.v === v || mus.asking)) return; if (mus) mus.asking = true;
     var first = !mus; if (first) mus = { v: -1, items: [], i: 0, st: 'load', fails: 0, asking: true }; var M = mus;
     rpc('verso_open_media_get', { p_chat: chat, p_device: dev }).then(function (r) { if (mus !== M) return; M.asking = false; if (!r || !r.items.length) return musEnd(); var cur = M.items[M.i]; M.v = r.v; M.items = r.items; M.fails = 0;
       var k = cur ? r.items.findIndex(function (x) { return x.u === cur.u; }) : -1; if (k >= 0 && M.st !== 'bad') { M.i = k; return musDraw(); } M.i = 0; if (musOff()) { M.st = 'pause'; $('musbox').textContent = ''; musDraw(); } else musPlay(); }).catch(function () { if (mus === M) { M.asking = false; if (first) musEnd(); } });
   }
+
+  function musShade() {
+    var S = navigator.mediaSession; if (!S) return; var a = $('musbox').firstChild, on = !!mus && !!a && a.tagName === 'AUDIO', H = { play: on && musGo, pause: on && musStop, stop: on && musStop, nexttrack: on && mus.items.length > 1 && function () { $('musnext').click(); } };
+    try { S.metadata = on && window.MediaMetadata ? new MediaMetadata({ title: mus.items[mus.i].t, artist: $('title').textContent, artwork: [{ src: 'icons/verso-192.png', sizes: '192x192', type: 'image/png' }] }) : null; S.playbackState = !on ? 'none' : mus.st === 'play' || mus.st === 'load' ? 'playing' : 'paused'; } catch (e) {}
+    Object.keys(H).forEach(function (k) { try { S.setActionHandler(k, H[k] || null); } catch (e) {} });
+  }
   function musDraw() {
-    if (!mus) return; $('mus').hidden = false; var x = mus.items[mus.i], T = $('mustxt'), on = mus.st === 'play' || mus.st === 'load'; T.textContent = '';
+    if (!mus) return; musShade(); $('mus').hidden = false; var x = mus.items[mus.i], T = $('mustxt'), on = mus.st === 'play' || mus.st === 'load'; T.textContent = '';
     if (/youtube\.com\//.test(x.u)) T.appendChild(el('small', 'YouTube')); T.append(mus.st === 'block' ? 'Ťukni na ▶ a hudba začne hrať.' : mus.st === 'bad' ? 'Hudba sa tu nedá prehrať.' : x.t);
     $('musplay').textContent = on ? '⏸' : '▶'; $('musplay').setAttribute('aria-label', on ? 'Zastaviť hudbu' : 'Pustiť hudbu'); $('musmute').textContent = musMuted() ? '🔇' : '🔊'; $('musmute').setAttribute('aria-label', musMuted() ? 'Zapnúť zvuk hudby' : 'Stlmiť hudbu'); $('musnext').hidden = mus.items.length < 2;
   }
@@ -309,7 +315,8 @@ textarea{flex:1;min-height:46px;max-height:140px;resize:none;padding:10px 12px;b
   function musBad(M, n) { if (!musHere(M, n)) return; M.fails++; if (M.fails >= M.items.length) { clearTimeout(M.t); M.st = 'bad'; $('musbox').textContent = ''; return musDraw(); } M.t = setTimeout(function () { if (musHere(M, n)) musNext(); }, 800); }
   function musNext() { mus.i = (mus.i + 1) % mus.items.length; musPlay(); }
   function musGo() { set('verso_open_mus_off', ''); var a = $('musbox').firstChild; mus.fails = 0; if (!a) return musPlay(); if (a.tagName === 'AUDIO') a.play().catch(function () {}); else musCmd('playVideo'); mus.st = 'load'; var M = mus; clearTimeout(M.t); M.t = setTimeout(function () { musBlock(M, a); }, 6000); musDraw(); }
-  $('musplay').onclick = function () { if (!mus) return; if (mus.st !== 'play' && mus.st !== 'load') return musGo(); set('verso_open_mus_off', '1'); var a = $('musbox').firstChild; clearTimeout(mus.t); if (a && a.tagName === 'AUDIO') a.pause(); else if (mus.st === 'load') $('musbox').textContent = ''; else musCmd('pauseVideo'); mus.st = 'pause'; musDraw(); };
+  $('musplay').onclick = function () { if (!mus) return; if (mus.st !== 'play' && mus.st !== 'load') return musGo(); musStop(); };
+  function musStop() { if (!mus) return; set('verso_open_mus_off', '1'); var a = $('musbox').firstChild; clearTimeout(mus.t); if (a && a.tagName === 'AUDIO') a.pause(); else if (mus.st === 'load') $('musbox').textContent = ''; else musCmd('pauseVideo'); mus.st = 'pause'; musDraw(); }
   $('musmute').onclick = function () { if (!mus) return; var v = !musMuted(); set('verso_open_mus_mute', v ? '1' : ''); var a = $('musbox').firstChild; if (a && a.tagName === 'AUDIO') a.muted = v; else musCmd(v ? 'mute' : 'unMute'); musDraw(); };
   $('musnext').onclick = function () { if (mus && mus.items.length) { set('verso_open_mus_off', ''); mus.fails = 0; musNext(); } };
   document.addEventListener('click', function (e) { if (mus && mus.st === 'block' && !e.target.closest('#mus')) musGo(); });
