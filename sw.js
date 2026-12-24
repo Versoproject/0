@@ -25,6 +25,7 @@ self.addEventListener('fetch', (e) => {
   if (url.origin !== self.location.origin) return;
 
   if (url.pathname.startsWith('/.well-known/') || /\.apk$/i.test(url.pathname)) return;
+  if (url.pathname === '/open.html') return;
   if (req.mode === 'navigate') {
 
     const t0 = Date.now();
