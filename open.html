@@ -8,6 +8,8 @@
 <meta name="theme-color" content="#000000">
 <title>Verso · chat</title>
 <link rel="icon" href="icons/verso-192.png">
+<link rel="apple-touch-icon" href="icons/verso-192.png">
+<meta name="apple-mobile-web-app-title" id="appt" content="Chat">
 <style>
 *{box-sizing:border-box}
 html,body{margin:0;height:100%;background:#000;color:#fff;font:16px/1.4 system-ui,sans-serif}
@@ -29,8 +31,21 @@ input{width:100%;min-height:46px;padding:8px 12px;border:1px solid #777;border-r
 #chat{height:100dvh;display:flex;flex-direction:column;max-width:820px;margin:0 auto}
 header{padding:calc(8px + env(safe-area-inset-top,0px)) 14px 8px;border-bottom:1px solid #5b4a1a}
 header b{color:#D4AF37;font-size:18px;overflow-wrap:anywhere}
-#people{font-size:14px;color:#b5b5b5;overflow-wrap:anywhere}
+header>div:first-child{display:flex;align-items:center;gap:8px}
+header b{flex:1}
+.ic{min-width:44px;min-height:44px;border:1px solid #5b4a1a;border-radius:12px;background:#0d0d0d;cursor:pointer}
+#people{display:flex;gap:6px;overflow-x:auto;padding:6px 0 2px;font-size:14px;scrollbar-width:none}
+#people button{flex:none;min-height:38px;padding:4px 12px;border:1px solid #555;border-radius:19px;background:#0d0d0d;color:#ddd;cursor:pointer;touch-action:pan-x;-webkit-touch-callout:none;user-select:none;-webkit-user-select:none}
+#people button.on{border-color:#ff8a80;color:#ffb3ac}
+#people button.on.pub{border-color:#D4AF37;color:#f6e7b0}
+#people span{flex:none;align-self:center;color:#b5b5b5;padding-right:4px}
 #people i{font-style:normal;color:#7ddc84}
+#pack{display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:6px 12px;border-top:1px solid #333;font-size:14px}
+#pack span{flex:1 1 150px;overflow-wrap:anywhere}
+#pack button{min-height:40px;padding:4px 12px;border:1px solid #777;border-radius:12px;background:#171717;cursor:pointer}
+.m.priv{border:1px solid #c0564b}
+.m .only{display:block;border:0;background:none;padding:0;text-align:left;color:#ffb3ac;font-size:13px;cursor:pointer}
+.at{color:#f6c56b;font-weight:600}
 #list{flex:1;overflow-y:auto;padding:12px 12px 4px;overscroll-behavior:contain}
 .day{text-align:center;color:#a0a0a0;font-size:13px;margin:12px 0}
 .m{max-width:84%;width:fit-content;margin:0 0 8px;padding:7px 12px;border-radius:14px;background:#222;overflow-wrap:anywhere;white-space:pre-wrap}
@@ -47,9 +62,10 @@ textarea{flex:1;min-height:46px;max-height:140px;resize:none;padding:10px 12px;b
 <body>
 <main id="gate"><div class="card" id="card" aria-live="polite"><p>Otváram chat…</p></div></main>
 <main id="chat" hidden>
-  <header><b id="title"></b><div id="people"></div></header>
+  <header><div><b id="title"></b><button class="ic" id="home" aria-label="Uložiť chat na plochu">📲</button></div><div id="people"></div></header>
   <div id="list" role="log" aria-label="Správy"></div>
   <div id="net" role="status" hidden></div>
+  <div id="pack" hidden></div>
   <form id="form"><textarea id="text" rows="1" maxlength="2000" placeholder="Napíš správu" aria-label="Napíš správu"></textarea><button id="send" aria-label="Odoslať">➤</button></form>
 </main>
 <script>
@@ -63,6 +79,9 @@ textarea{flex:1;min-height:46px;max-height:140px;resize:none;padding:10px 12px;b
   function rnd(n) { var a = new Uint8Array(n); crypto.getRandomValues(a); return Array.from(a, function (x) { return ('0' + x.toString(16)).slice(-2); }).join(''); }
 
   var dev = get('verso_open_dev'); if (!/^[0-9a-f]{64}$/.test(dev)) { dev = rnd(32); set('verso_open_dev', dev); }
+  var standalone = navigator.standalone === true;
+  var km = /^#c=([0-9a-f-]{36})&k=([0-9a-f]{64})$/.exec(location.hash);
+  if (km) { if (standalone) { dev = km[2]; set('verso_open_dev', dev); } else { try { history.replaceState(null, '', '#c=' + km[1]); } catch (e) {} } }
   function rpc(fn, body) {
     var ac = new AbortController(), t = setTimeout(function () { ac.abort(); }, 12000);
     return fetch(URL_ + fn, { method: 'POST', cache: 'no-store', signal: ac.signal, headers: { 'Content-Type': 'application/json', apikey: KEY }, body: JSON.stringify(body) })
@@ -80,7 +99,7 @@ textarea{flex:1;min-height:46px;max-height:140px;resize:none;padding:10px 12px;b
 
   var chat = '', me = 0, last = 0, timer = 0, busy = false, names = {}, queue = [], lastDay = '', unread = 0;
   function start() {
-    var h = location.hash.slice(1), tok = /^p=([0-9a-f]{48})$/.exec(h) || /^g=([0-9a-f]{48})$/.exec(h), c = /^c=([0-9a-f-]{36})$/.exec(h);
+    var h = location.hash.slice(1), tok = /^p=([0-9a-f]{48})$/.exec(h) || /^g=([0-9a-f]{48})$/.exec(h), c = /^c=([0-9a-f-]{36})(&k=|$)/.exec(h);
     if (tok) return peek(tok[1]);
     chat = c ? c[1] : get('verso_open_last');
     if (/^[0-9a-f-]{36}$/.test(chat)) return sync(); say(NONE[0], NONE[1]);
@@ -103,7 +122,8 @@ textarea{flex:1;min-height:46px;max-height:140px;resize:none;padding:10px 12px;b
         var n = pick || (inp ? inp.value.trim() : ''); if (inp && !n) { msg.textContent = 'Vyber alebo napíš meno.'; inp.focus(); return; }
         go.disabled = true; enter(tok, n, function (t) { go.disabled = false; msg.textContent = t; });
       };
-      card(el('h1', r.title), el('p', r.kind === 'personal' ? 'Pozvánka do chatu. Netreba sa registrovať.' : 'Kto si? Majiteľ chatu tvoje meno potvrdí.'), who, inp, msg, go,
+      var inapp = /FBAN|FBAV|Instagram|; wv\)/.test(navigator.userAgent) ? el('p', 'Otvoril si link vo vnútri inej aplikácie. Najprv ho cez menu ⋮ otvor v prehliadači, inak sa chat nebude dať uložiť na plochu.', 'bad') : null;
+      card(el('h1', r.title), inapp, el('p', r.kind === 'personal' ? 'Pozvánka do chatu. Netreba sa registrovať.' : 'Kto si? Majiteľ chatu tvoje meno potvrdí.'), who, inp, msg, go,
         el('p', 'Meno sa obsadí pre toto zariadenie a tento prehliadač. Tvoje meno a správy uvidia ľudia v chate, uložené sú u majiteľa chatu.', 'small'));
     }).catch(function () { say('Bez spojenia', 'Skontroluj internet.', function () { peek(tok); }); });
   }
@@ -129,10 +149,9 @@ textarea{flex:1;min-height:46px;max-height:140px;resize:none;padding:10px 12px;b
       if (r.state === 'closed') { say(CLOSED[0], CLOSED[1]); return later(20000); }
       if (r.state === 'wait') { say(r.title, 'Ahoj, ' + r.name + '. Čakáš na potvrdenie od majiteľa chatu. Stránka sa otvorí sama.'); return later(4000); }
       if (r.state !== 'ok') { if (get('verso_open_last') === chat) set('verso_open_last', ''); return say('Nie si v chate', 'Meno bolo uvoľnené alebo je chat v inom prehliadači. Otvor znova svoj link alebo popros o nový.'); }
-      me = r.me; $('gate').hidden = true; $('chat').hidden = false; $('net').hidden = true;
+      me = r.me; $('gate').hidden = true; $('chat').hidden = false; if (Date.now() > netKeep) $('net').hidden = true;
       $('title').textContent = r.title; document.title = (unread ? '(' + unread + ') ' : '') + r.title;
-      names = {}; $('people').textContent = '';
-      (r.people || []).forEach(function (p, i) { names[p.id] = p.name; if (i) $('people').append(', '); $('people').append(p.name + (p.id === me ? ' (ty)' : '')); if (p.here && p.id !== me) { var d = el('i', ' ●'); d.title = 'práve tu'; $('people').append(d); } });
+      packs = r.packs === true; $('appt').content = r.title; drawPeople(r.people || []);
       var L = $('list'), low = L.scrollHeight - L.scrollTop - L.clientHeight < 120;
       r.msgs.forEach(function (m) { if (m.id <= last) return; last = m.id; add(m); if (document.hidden && m.m !== me && !wasEmpty) unread++; });
       if (r.msgs.length && (low || wasEmpty)) L.scrollTop = L.scrollHeight;
@@ -140,22 +159,64 @@ textarea{flex:1;min-height:46px;max-height:140px;resize:none;padding:10px 12px;b
       flush(); later(document.hidden ? 20000 : 3500);
     }).catch(function () { busy = false; if ($('chat').hidden) say('Bez spojenia', 'Skontroluj internet.', sync); else { $('net').textContent = 'Bez spojenia, skúšam znova…'; $('net').hidden = false; } later(6000); });
   }
+
+  var packs = false, people = [], sel = [], priv = true, psig = '';
+  function drawPeople(list) {
+    people = list; names = {}; list.forEach(function (p) { names[p.id] = p.name; });
+    var gone = sel.filter(function (id) { return !names[id]; }); if (gone.length) { sel = sel.filter(function (id) { return names[id]; }); drawPack(); }
+    var g = JSON.stringify([list, sel, priv, packs]); if (g === psig) return; psig = g;
+    var P = $('people'), x = P.scrollLeft; P.textContent = '';
+    list.forEach(function (p) {
+      if (p.id === me) { P.insertBefore(el('span', p.name + ' (ty)'), P.firstChild); return; }
+      var on = sel.indexOf(p.id) >= 0, b = el('button', (on ? (isPriv() ? '🔒 ' : '@ ') : '') + p.name, on ? 'on' + (isPriv() ? '' : ' pub') : ''), t = 0, held = false; b.type = 'button'; b.setAttribute('aria-pressed', String(on));
+      if (p.here) { var d = el('i', ' ●'); d.title = 'práve tu'; b.appendChild(d); }
+      b.addEventListener('pointerdown', function () { held = false; t = setTimeout(function () { held = true; try { navigator.vibrate && navigator.vibrate(60); } catch (e) {} pick(p.id); }, 600); });
+      ['pointerup', 'pointercancel', 'pointerleave'].forEach(function (n) { b.addEventListener(n, function () { clearTimeout(t); }); });
+      b.addEventListener('contextmenu', function (e) { e.preventDefault(); });
+      b.addEventListener('click', function () { if (held) { held = false; return; } if (sel.length) return pick(p.id); mention(p.name); });
+      P.appendChild(b);
+    });
+    P.scrollLeft = x;
+  }
+  function isPriv() { return packs && priv; }
+  function pick(id) { var i = sel.indexOf(id); if (i >= 0) sel.splice(i, 1); else sel.push(id); drawPack(); drawPeople(people); }
+  function mention(n) { var t = $('text'), a = t.selectionStart, v = t.value, s = (a && !/\s$/.test(v.slice(0, a)) ? ' ' : '') + '@' + n + ' '; t.value = v.slice(0, a) + s + v.slice(t.selectionEnd); t.focus(); t.selectionStart = t.selectionEnd = a + s.length; size(); }
+  function drawPack() {
+    var B = $('pack'); B.textContent = ''; B.hidden = !sel.length; if (!sel.length) return;
+    B.appendChild(el('span', (isPriv() ? '🔒 Prečíta iba: ' : '📢 Prečítajú všetci, označení: ') + sel.map(function (id) { return names[id]; }).join(', ')));
+    if (packs) { var v = el('button', isPriv() ? '📢 Pre všetkých' : '🔒 Súkromne'); v.type = 'button'; v.onclick = function () { priv = !priv; drawPack(); drawPeople(people); }; B.appendChild(v); }
+    var x = el('button', '✕ Zrušiť'); x.type = 'button'; x.onclick = function () { sel = []; priv = true; drawPack(); drawPeople(people); }; B.appendChild(x);
+  }
+  function body(box, t) {
+    var ns = Object.keys(names).map(function (k) { return '@' + names[k]; }).sort(function (a, b) { return b.length - a.length; }), rest = t;
+    while (rest) { var at = -1, hit = ''; ns.forEach(function (n) { var i = rest.indexOf(n); if (i >= 0 && (at < 0 || i < at || (i === at && n.length > hit.length))) { at = i; hit = n; } });
+      if (at < 0) { box.append(rest); return; } if (at) box.append(rest.slice(0, at)); box.appendChild(el('span', hit, 'at')); rest = rest.slice(at + hit.length); }
+  }
+  $('home').onclick = function () {
+    var u = navigator.userAgent, ios = /iPhone|iPad/.test(u) || (/Mac/.test(u) && navigator.maxTouchPoints > 1), here = '#c=' + chat;
+    if (ios && !standalone) { try { history.replaceState(null, '', here + '&k=' + dev); } catch (e) {} }
+    var ok = el('button', 'Späť do chatu', 'big'); ok.onclick = function () { try { history.replaceState(null, '', here); } catch (e) {} $('gate').hidden = true; $('chat').hidden = false; sync(); };
+    var steps = standalone ? 'Chat už máš otvorený z plochy.' : ios ? 'Ťukni na Zdieľať (štvorec so šípkou) a vyber „Pridať na plochu“.' : /Android/.test(u) ? 'Ťukni na menu prehliadača (⋮ alebo ☰) a vyber „Pridať na plochu“.' : 'Na počítači si stránku ulož medzi záložky (Ctrl + D).';
+    card(el('h1', 'Chat na plochu'), el('p', steps), el('p', ios && !standalone ? 'Kým je otvorená táto obrazovka, adresu stránky nikomu neposielaj, je v nej tvoj kľúč k chatu.' : 'Ikonu otváraj v tom istom prehliadači, v ktorom si teraz.', 'small'), ok);
+  };
   function add(m) {
     var d = new Date(m.at), day = d.toLocaleDateString('sk-SK', { weekday: 'long', day: 'numeric', month: 'long' }), L = $('list');
     if (day !== lastDay) { lastDay = day; L.insertBefore(el('div', day, 'day'), L.querySelector('.wait')); }
-    var b = el('div', '', 'm' + (m.m === me ? ' me' : '')); if (m.m !== me) b.appendChild(el('b', names[m.m] || '?'));
-    b.appendChild(document.createTextNode(m.t)); b.appendChild(el('small', d.toLocaleTimeString('sk-SK', { hour: '2-digit', minute: '2-digit' })));
+    var b = el('div', '', 'm' + (m.m === me ? ' me' : '') + (m.to ? ' priv' : '')); if (m.m !== me) b.appendChild(el('b', names[m.m] || '?'));
+    if (m.to) { var o = el('button', '🔒 iba ' + m.to.map(function (id) { return id === me ? 'ty' : names[id] || '?'; }).join(', '), 'only'); o.type = 'button'; o.title = 'Odpovedať tým istým ľuďom';
+      o.onclick = function () { sel = m.to.concat([m.m]).filter(function (id, i, a) { return id !== me && names[id] && a.indexOf(id) === i; }); priv = true; drawPack(); drawPeople(people); $('text').focus(); }; b.appendChild(o); }
+    body(b, m.t); b.appendChild(el('small', d.toLocaleTimeString('sk-SK', { hour: '2-digit', minute: '2-digit' })));
     var q = m.m === me && queue.find(function (x) { return x.id === m.id; }); if (q) { q.box.remove(); queue.splice(queue.indexOf(q), 1); }
     L.insertBefore(b, L.querySelector('.wait'));
   }
-  var sending = false;
+  var sending = false, netKeep = 0;
   function flush() {
     if (sending) return; var q = queue.find(function (x) { return !x.id; }); if (!q) return; sending = true;
-    rpc('verso_open_send', { p_chat: chat, p_device: dev, p_cid: q.cid, p_text: q.text }).then(function (r) {
+    rpc(q.to ? 'verso_open_send_to' : 'verso_open_send', Object.assign({ p_chat: chat, p_device: dev, p_cid: q.cid, p_text: q.text }, q.to ? { p_to: q.to } : {})).then(function (r) {
       sending = false;
       if (r.ok) { q.id = r.id; if (r.id <= last) { q.box.remove(); queue.splice(queue.indexOf(q), 1); } if (!busy) sync(); return flush(); }
       if (r.why === 'slow') { $('net').textContent = 'Priveľa správ naraz, posielam o chvíľu…'; $('net').hidden = false; return; }
-      queue.splice(queue.indexOf(q), 1); q.box.remove(); if (!$('text').value) $('text').value = q.text; sync();
+      queue.splice(queue.indexOf(q), 1); q.box.remove(); if (!$('text').value) $('text').value = q.text; if (r.why === 'to') { $('net').textContent = 'Neodoslané: niekto z vybraných už nie je v chate.'; $('net').hidden = false; netKeep = Date.now() + 8000; } sync();
     }).catch(function () { sending = false; $('net').textContent = 'Bez spojenia, správa čaká na odoslanie…'; $('net').hidden = false; });
   }
   function size() { var t = $('text'); t.style.height = 'auto'; t.style.height = Math.min(140, t.scrollHeight + 2) + 'px'; }
@@ -163,8 +224,10 @@ textarea{flex:1;min-height:46px;max-height:140px;resize:none;padding:10px 12px;b
   $('text').addEventListener('keydown', function (e) { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing && matchMedia('(pointer:fine)').matches) { e.preventDefault(); $('form').requestSubmit(); } });
   $('form').addEventListener('submit', function (e) {
     e.preventDefault(); var t = $('text').value.trim(); if (!t) return;
-    var box = el('div', t, 'm me wait'); box.appendChild(el('small', 'odosielam')); $('list').appendChild(box); $('list').scrollTop = $('list').scrollHeight;
-    queue.push({ cid: rnd(8), text: t, box: box, id: 0 }); $('text').value = ''; size(); $('text').focus(); flush();
+    var to = isPriv() && sel.length ? sel.slice() : null;
+    if (!to && sel.length) t = sel.map(function (id) { return '@' + names[id]; }).filter(function (n) { return t.indexOf(n) < 0; }).concat([t]).join(' ').slice(0, 2000);
+    var box = el('div', t, 'm me wait' + (to ? ' priv' : '')); box.appendChild(el('small', 'odosielam')); $('list').appendChild(box); $('list').scrollTop = $('list').scrollHeight;
+    queue.push({ cid: rnd(8), text: t, box: box, id: 0, to: to }); $('text').value = ''; size(); $('text').focus(); flush();
   });
   document.addEventListener('visibilitychange', function () { if (!document.hidden && !$('chat').hidden) { unread = 0; document.title = $('title').textContent; stop(); sync(); } });
   addEventListener('hashchange', function () { if (/^#[pg]=/.test(location.hash)) location.reload(); });
