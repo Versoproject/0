@@ -1,6 +1,17 @@
 
 self.addEventListener('install', () => self.skipWaiting());
+self.addEventListener('activate', (e) => e.waitUntil(self.clients.claim()));
+const pages = () => self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((l) => l.filter((c) => new URL(c.url).pathname === '/open.html'));
+self.addEventListener('push', (e) => {
+  let d = {}; try { d = e.data.json(); } catch (x) { return; }
+  e.waitUntil(pages().then(async (l) => {
+    l.forEach((c) => c.postMessage({ oc: d.chat, id: d.id }));
+    if (l.some((c) => c.visibilityState === 'visible')) return;
+    const tag = 'oc-' + d.chat, was = (await self.registration.getNotifications({ tag })).some((n) => n.data && n.data.id >= d.id), quiet = d.prio === 0 || was;
+    return self.registration.showNotification(d.title || 'Open chat', { body: d.body, tag, renotify: !quiet, silent: quiet, vibrate: quiet ? undefined : d.prio === 2 ? [400, 150, 400, 150, 400] : [200], requireInteraction: d.prio === 2, icon: 'icons/verso-192.png', badge: 'icons/verso-192.png', data: { chat: d.chat, id: d.id } });
+  }));
+});
 self.addEventListener('notificationclick', (e) => {
-  e.notification.close();
-  e.waitUntil(self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((l) => { const w = l.find((c) => new URL(c.url).pathname === '/open.html'); return w ? w.focus() : self.clients.openWindow('/open.html'); }));
+  const c = e.notification.data && e.notification.data.chat; e.notification.close();
+  e.waitUntil(pages().then((l) => { if (!l.length) return self.clients.openWindow('/open.html' + (c ? '#c=' + c : '')); if (c) l[0].postMessage({ go: c }); return l[0].focus(); }));
 });
