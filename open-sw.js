@@ -4,7 +4,8 @@ self.addEventListener('activate', (e) => e.waitUntil(self.clients.claim()));
 const pages = () => self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((l) => l.filter((c) => new URL(c.url).pathname === '/open.html'));
 
 const UK = { ' writes to you privately': ' пише тобі приватно', ' named you in the chat': ' звертається до тебе в чаті', ': new message': ': нове повідомлення' };
-const say = async (t) => { try { const r = await caches.match('/open-lang'); if (r && await r.text() === 'uk') for (const k in UK) if (String(t).endsWith(k)) return t.slice(0, -k.length) + UK[k]; } catch (x) {} return t; };
+const RU = { ' writes to you privately': ' пишет тебе лично', ' named you in the chat': ' обращается к тебе в чате', ': new message': ': новое сообщение' };
+const say = async (t) => { try { const r = await caches.match('/open-lang'); const m = { uk: UK, ru: RU }[r ? await r.text() : '']; for (const k in m || {}) if (String(t).endsWith(k)) return t.slice(0, -k.length) + m[k]; } catch (x) {} return t; };
 self.addEventListener('push', (e) => {
   let d = {}; try { d = e.data.json(); } catch (x) { return; }
   e.waitUntil(pages().then(async (l) => {
