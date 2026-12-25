@@ -155,6 +155,8 @@ textarea{flex:1;min-height:46px;max-height:140px;resize:none;padding:10px 12px;b
 
   var dev = get('verso_open_dev'); if (!/^[0-9a-f]{64}$/.test(dev)) { dev = rnd(32); set('verso_open_dev', dev); }
   var standalone = navigator.standalone === true;
+
+  (function () { var h = location.hash, x = h.replace(/([#&])(vk|did|ns|perm)=.*$/, ''); if (x !== h) try { history.replaceState(null, '', location.pathname + (x === '' ? '' : x)); } catch (e) { location.hash = x; } })();
   var km = /^#c=([0-9a-f-]{36})&k=([0-9a-f]{64})$/.exec(location.hash);
   if (km) { if (standalone) { dev = km[2]; set('verso_open_dev', dev); } else { try { history.replaceState(null, '', '#c=' + km[1]); } catch (e) {} } }
   function rpc(fn, body, ms) {
@@ -170,7 +172,7 @@ textarea{flex:1;min-height:46px;max-height:140px;resize:none;padding:10px 12px;b
   function el(tag, txt, cls) { var e = document.createElement(tag); if (txt) e.textContent = txt; if (cls) e.className = cls; return e; }
   function card() { stop(); $('chat').hidden = true; look(null); $('gate').hidden = false; var c = $('card'); c.textContent = ''; c.classList.remove('xm'); for (var i = 0; i < arguments.length; i++) if (arguments[i]) c.appendChild(arguments[i]); }
   function say(title, text, again) { var b = null; if (again) { b = el('button', 'Skúsiť znova', 'big'); b.onclick = again; } card(el('h1', title), el('p', text), b); }
-  var CLOSED = ['Chat je vypnutý', 'Majiteľ chatu ho momentálne vypol.'], NONE = ['Link neplatí', 'Popros majiteľa chatu o nový link.'], TAKEN = ['Link už niekto použil', 'Meno je obsadené na inom zariadení alebo v inom prehliadači. Majiteľ chatu ho môže uvoľniť.'];
+  var CLOSED = ['Chat je vypnutý', 'Majiteľ chatu ho momentálne vypol.'], NONE = ['Tento link už neplatí', 'Možno máš v správach novší. Ak nie, popros toho, kto ti ho poslal, o nový.'], TAKEN = ['Link už niekto použil', 'Meno je obsadené na inom zariadení alebo v inom prehliadači. Majiteľ chatu ho môže uvoľniť.'];
 
   var chat = '', me = 0, last = 0, timer = 0, busy = false, names = {}, queue = [], lastDay = '', unread = 0;
 
@@ -188,8 +190,10 @@ textarea{flex:1;min-height:46px;max-height:140px;resize:none;padding:10px 12px;b
   function closeOver() { if (!over) return; over = false; $('gate').hidden = true; $('chat').hidden = false; sync(); }
   function backBtn() { var ok = el('button', 'Späť do chatu', 'big'); ok.onclick = back; return ok; }
   addEventListener('popstate', closeOver);
+
+  var TOK = /(?:^[pg]=|^[a-z0-9\/-]*-)([0-9a-f]{48}|[0-9a-f]{20})$/;
   function start() {
-    var h = location.hash.slice(1), tok = /^p=([0-9a-f]{48})$/.exec(h) || /^g=([0-9a-f]{48})$/.exec(h), c = /^c=([0-9a-f-]{36})(&k=|$)/.exec(h);
+    var h = location.hash.slice(1), tok = TOK.exec(h), c = /^c=([0-9a-f-]{36})(&k=|$)/.exec(h);
     if (tok) return peek(tok[1]);
     chat = c ? c[1] : get('verso_open_last');
     if (/^[0-9a-f-]{36}$/.test(chat)) return sync(); say(NONE[0], NONE[1]);
@@ -201,7 +205,7 @@ textarea{flex:1;min-height:46px;max-height:140px;resize:none;padding:10px 12px;b
       if (r.kind === 'taken') return say(TAKEN[0], TAKEN[1]);
       if (r.kind === 'none') { var old = get('verso_open_last'); if (old) { chat = old; return sync(); } return say(NONE[0], NONE[1]); }
       if (r.mine) return enter(tok, '');
-      var go = el('button', r.kind === 'personal' ? 'Vstúpiť' : 'Požiadať o vstup', 'big'), msg = el('p', '', 'bad'), inp = null;
+      var go = el('button', r.kind === 'personal' ? 'Vstúpiť' : r.ask === false ? 'Vstúpiť do chatu' : 'Požiadať o vstup', 'big'), msg = el('p', '', 'bad'), inp = null;
       msg.id = 'msg';
 
       if (r.kind === 'group' || r.edit) { inp = el('input'); inp.maxLength = 30; inp.placeholder = 'Tvoja prezývka'; inp.autocomplete = 'off'; inp.enterKeyHint = 'go'; inp.setAttribute('aria-label', 'Tvoja prezývka'); if (r.kind === 'personal') go.textContent = 'Vstúpiť do chatu'; inp.onkeydown = function (e) { if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); go.click(); } }; }
@@ -217,7 +221,7 @@ textarea{flex:1;min-height:46px;max-height:140px;resize:none;padding:10px 12px;b
       step('Hudba', 'Ak v chate hrá hudba, v lište chatu ju stlmíš cez 🔊 alebo zastavíš cez ⏸, iba u seba. Zastaviť sa dá aj v lište upozornení telefónu. Ak nezačne hrať sama, raz ťukni na obrazovku.');
       step('Ďalšie funkcie', 'Podrž 5 sekúnd tlačidlo alebo pole v chate a ukáže sa nápoveda. Všetko pokope je pod ' + I + ' hore.');
       card(X ? xmTree() : null, X ? el('p', 'Šťastné a veselé Vianoce', 'wish') : null, el('h1', X ? 'Vianočný open chat' : r.title),
-        el('p', 'Jednorazový chat so šifrovaným prenosom. Netreba registráciu, číslo ani heslo. Svoje správy si môžeš kedykoľvek zmazať. Hudbu a ďalšie možnosti nastavuje ten, kto ťa pozval.'), inapp, st, r.kind === 'group' ? el('p', 'Vstup ti potvrdí majiteľ chatu.') : null, go,
+        el('p', 'Jednorazový chat so šifrovaným prenosom. Netreba registráciu, číslo ani heslo. Svoje správy si môžeš kedykoľvek zmazať. Hudbu a ďalšie možnosti nastavuje ten, kto ťa pozval.'), inapp, st, r.own ? el('p', 'Otvorí sa ti vlastný chat. Neuvidí ho nikto ďalší, kto dostal rovnaký link.') : null, r.kind === 'group' && r.ask !== false ? el('p', 'Vstup ti potvrdí majiteľ chatu.') : null, go,
         el('p', 'Prezývka platí pre toto zariadenie a tento prehliadač. Prezývku a správy uvidia ľudia v chate, uložené sú u majiteľa chatu. Nie je to šifrovanie medzi telefónmi, heslá sem nepíš.', 'small'));
       if (xmas(r.title)) xmSnow();
     }).catch(function () { say('Bez spojenia', 'Skontroluj internet.', function () { peek(tok); }); });
@@ -230,7 +234,7 @@ textarea{flex:1;min-height:46px;max-height:140px;resize:none;padding:10px 12px;b
       if (!r.ok) {
         if (r.why === 'closed') return say(CLOSED[0], CLOSED[1]); if (r.why === 'taken') return say(TAKEN[0], TAKEN[1]);
         if (r.why === 'other_name') return fail('Na tomto zariadení už si v chate pod iným menom.');
-        return fail(r.why === 'name_taken' ? 'Táto prezývka je už obsadená. Vyber inú.' : r.why === 'full' ? 'Chat je plný.' : r.why === 'name' ? 'Napíš svoju prezývku.' : NONE[1]);
+        return fail(r.why === 'name_taken' ? 'Táto prezývka je už obsadená. Vyber inú.' : r.why === 'full' ? 'Chat je plný.' : r.why === 'busy' ? 'Teraz sa nedá otvoriť ďalší chat. Skús to o hodinu alebo napíš tomu, kto ti link poslal.' : r.why === 'name' ? 'Napíš svoju prezývku.' : NONE[1]);
       }
       chat = r.chat; set('verso_open_last', chat); try { history.replaceState(null, '', '#c=' + chat); } catch (e) {}
       if (rename && !r.named) set('verso_open_nick', JSON.stringify([chat, rename])); sync();
@@ -520,7 +524,7 @@ textarea{flex:1;min-height:46px;max-height:140px;resize:none;padding:10px 12px;b
     queue.push({ cid: rnd(8), text: t, box: box, id: 0, to: to, pic: att }); setAtt(''); $('text').value = ''; size(); drawSug(); $('text').focus(); flush();
   });
   document.addEventListener('visibilitychange', function () { if (!document.hidden && !$('chat').hidden) { unread = 0; document.title = $('title').textContent; stop(); sync(); } });
-  addEventListener('hashchange', function () { if (/^#[pg]=/.test(location.hash)) location.reload(); });
+  addEventListener('hashchange', function () { if (TOK.test(location.hash.slice(1).split('&vk=')[0])) location.reload(); });
   start();
 })();
 </script>
