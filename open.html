@@ -415,12 +415,13 @@ textarea{flex:1;min-height:46px;max-height:140px;resize:none;padding:10px 12px;b
     }).catch(function () { busy = false; if (over) return; if ($('chat').hidden) say(_t('Bez spojenia'), _t('Skontroluj internet.'), sync); else { $('net').textContent = _t('Bez spojenia, skúšam znova…'); $('net').hidden = false; } later(6000); });
   }
 
-  var LK = null, LV = -1, lkT = 0, lkBusy = false;
+  var LK = null, LT = null, LV = -1, lkT = 0, lkBusy = false;
 
   var balls = false;
   function skin(o, title) { var x = xmas(title), v = function (k) { return typeof o[k] === 'boolean' ? o[k] : x; }; balls = v('balls'); $('chat').classList.toggle('nb', !balls); $('chat').classList.toggle('xb', v('btns')); }
   function lkOff() { return get('verso_open_look_off') === '1'; }
   function look(v, title) {
+    if (v !== null && LT !== xmas(title)) { LT = xmas(title); LV = -1; LK = null; }
     var B = $('bg'); if (v === null || lkOff()) { clearTimeout(lkT); lkT = 0; B.hidden = true; B.textContent = ''; $('chat').classList.remove('on'); if (v === null) return; }
     if (v === LV && LK) { if (!lkT && !lkOff()) lkDraw(); return; } if (lkBusy) return;
     if (!LK) skin({}, title); if (!v) { LV = v; LK = lkMake({}, [], title); skin({}, title); if (!lkOff()) lkDraw(); return; }
@@ -431,10 +432,10 @@ textarea{flex:1;min-height:46px;max-height:140px;resize:none;padding:10px 12px;b
     var B = $('bg'), o = LK.on; clearTimeout(lkT); lkT = 0; B.textContent = ''; var any = LK.pics.length || Object.keys(o).some(function (k) { return o[k]; }); B.hidden = !any; $('chat').classList.toggle('on', !!any); if (!any) { lkT = -1; return; }
     if (o.snow) for (var i = 0; i < 26; i++) { var f = el('i'), z = 3 + i * 7 % 6, d = 9 + i * 5 % 9; f.style.cssText = 'left:' + (i * 37 % 100) + '%;width:' + z + 'px;height:' + z + 'px;opacity:' + (.35 + i % 5 * .12) + ';animation-duration:' + d + 's;animation-delay:-' + (i * 3.7 % d) + 's'; B.appendChild(f); }
     if (o.tree) { var t = el('img', '', 'tree'); t.alt = ''; t.src = 'open-gif/strom.gif'; B.appendChild(t); }
-    lkT = setTimeout(lkShow, 3500);
+    lkT = setTimeout(lkShow, 2000);
   }
   function lkShow() {
-    lkT = setTimeout(lkShow, 24000 + Math.random() * 32000); if (document.hidden || $('chat').hidden || !LK) return;
+    lkT = setTimeout(lkShow, 11000 + Math.random() * 12000); if (document.hidden || $('chat').hidden || !LK) return;
     var o = LK.on, l = []; if (o.santa) l.push('santa', 'santa'); if (o.snowman) l.push('snehuliak'); if (o.gift) l.push('darcek'); if (o.bell) l.push('zvoncek'); LK.pics.forEach(function (id) { l.push(id); }); if (!l.length) return;
     var k = l[Math.floor(Math.random() * l.length)], B = $('bg'), g = el('img'); g.alt = ''; var top = 14 + Math.random() * 46;
     if (k === 'santa') { g.className = 'go' + (Math.random() < .5 ? ' rev' : ''); g.style.cssText = 'width:min(300px,70vw);left:0;top:' + top + '%'; }
@@ -755,7 +756,8 @@ textarea{flex:1;min-height:46px;max-height:140px;resize:none;padding:10px 12px;b
   function sndWipe() { Object.keys(snds).forEach(function (k) { snds[k].then(function (u) { URL.revokeObjectURL(u); }).catch(function () {}); }); snds = {}; if (window.caches) caches.delete('verso-open-snd').catch(function () {}); }
   function musSC() { return !!mus && !!mus.items[mus.i] && /^https:\/\/soundcloud\.com\//.test(mus.items[mus.i].u); } function musSet() { return musSC() && /\/sets\//.test(mus.items[mus.i].u); }
 
-  function musOff() { return !(mus && mus.own) && get('verso_open_mus_off') === '1'; } function musMuted() { return !(mus && mus.own) && get('verso_open_mus_mute') === '1'; }
+  function musKey() { return 'verso_open_mus_off_' + (chat || ''); }
+  function musOff() { return !(mus && mus.own) && get(musKey()) === '1'; } function musMuted() { return !(mus && mus.own) && get('verso_open_mus_mute') === '1'; }
   function musEnd() { if (!mus) return; clearTimeout(mus.t); mus = null; $('musbox').textContent = ''; $('mus').hidden = true; musShade(); }
   function musSync(v) {
     if (mus && mus.own) return;
@@ -803,11 +805,11 @@ textarea{flex:1;min-height:46px;max-height:140px;resize:none;padding:10px 12px;b
   function musBad(M, n) { if (!musHere(M, n)) return; M.fails++; if (M.own ? M.items.length < 2 : M.fails >= M.items.length) { clearTimeout(M.t); M.st = 'bad'; $('musbox').textContent = ''; return musDraw(); } M.t = setTimeout(function () { if (musHere(M, n)) musNext(); }, 800); }
   $('musx').onclick = musEnd;
   function musNext() { if (mus.own) return mownNext(); mus.i = (mus.i + 1) % mus.items.length; musPlay(); }
-  function musGo() { if (!mus.own) set('verso_open_mus_off', ''); var a = $('musbox').firstChild; mus.fails = 0; if (!a || a.tagName === 'SPAN') return musPlay(); if (a.tagName === 'AUDIO') a.play().catch(function () {}); else musCmd('playVideo'); mus.st = 'load'; var M = mus; clearTimeout(M.t); M.t = setTimeout(function () { musBlock(M, a); }, 6000); musDraw(); }
+  function musGo() { if (!mus.own) set(musKey(), ''); var a = $('musbox').firstChild; mus.fails = 0; if (!a || a.tagName === 'SPAN') return musPlay(); if (a.tagName === 'AUDIO') a.play().catch(function () {}); else musCmd('playVideo'); mus.st = 'load'; var M = mus; clearTimeout(M.t); M.t = setTimeout(function () { musBlock(M, a); }, 6000); musDraw(); }
   $('musplay').onclick = function () { if (!mus) return; if (mus.st !== 'play' && mus.st !== 'load') return musGo(); musStop(); };
-  function musStop() { if (!mus) return; if (!mus.own) set('verso_open_mus_off', '1'); var a = $('musbox').firstChild; clearTimeout(mus.t); if (a && a.tagName === 'AUDIO') a.pause(); else if (mus.st === 'load') $('musbox').textContent = ''; else musCmd('pauseVideo'); mus.st = 'pause'; musDraw(); }
+  function musStop() { if (!mus) return; if (!mus.own) set(musKey(), '1'); var a = $('musbox').firstChild; clearTimeout(mus.t); if (a && a.tagName === 'AUDIO') a.pause(); else if (mus.st === 'load') $('musbox').textContent = ''; else musCmd('pauseVideo'); mus.st = 'pause'; musDraw(); }
   $('musmute').onclick = function () { if (!mus) return; var v = !musMuted(); set('verso_open_mus_mute', v ? '1' : ''); var a = $('musbox').firstChild; if (a && a.tagName === 'AUDIO') a.muted = v; else musCmd(v ? 'mute' : 'unMute'); musDraw(); };
-  $('musnext').onclick = function () { if (mus && mus.items.length) { if (!mus.own) set('verso_open_mus_off', ''); if (musSet() && mus.st !== 'bad' && $('musbox').firstChild) { mus.fails = 0; musCmd('next'); return; } mus.fails = 0; musNext(); } };
+  $('musnext').onclick = function () { if (mus && mus.items.length) { if (!mus.own) set(musKey(), ''); if (musSet() && mus.st !== 'bad' && $('musbox').firstChild) { mus.fails = 0; musCmd('next'); return; } mus.fails = 0; musNext(); } };
   document.addEventListener('click', function (e) { if (mus && mus.st === 'block' && !e.target.closest('#mus')) musGo(); });
   addEventListener('message', function (e) { var f = $('musbox').querySelector('iframe'); if (!mus || !f || e.origin !== YT || e.source !== f.contentWindow) return; var d; try { d = typeof e.data === 'string' ? JSON.parse(e.data) : e.data; } catch (x) { return; } if (!d) return;
     if (d.event === 'onError') return musBad(mus, f); var s = d.event === 'onStateChange' ? d.info : d.info && d.info.playerState; if (typeof s !== 'number' || (s === f._s && s !== 1)) return; if (f._s === s && mus.st === 'play') return; f._s = s;
@@ -844,6 +846,10 @@ textarea{flex:1;min-height:46px;max-height:140px;resize:none;padding:10px 12px;b
   });
   document.addEventListener('visibilitychange', function () { if (!document.hidden && !$('chat').hidden) { unread = 0; document.title = $('title').textContent; stop(); sync(); } });
   addEventListener('hashchange', function () { if (TOK.test(location.hash.slice(1).split('&vk=')[0])) location.reload(); });
+
+  var BUILD = '2026-12-25 22:12', awayAt = 0;
+  document.addEventListener('visibilitychange', function () { if (document.hidden) { awayAt = Date.now(); return; } if (!BUILD || !awayAt || Date.now() - awayAt < 300000) return; awayAt = 0;
+    fetch('verso-web.json', { cache: 'no-store' }).then(function (r) { return r.json(); }).then(function (j) { if (!j.build || j.build <= BUILD || get('verso_open_fresh') === j.build || document.hidden || over || $('chat').hidden || $('text').value.trim() || queue.length || att || doc || (mus && mus.st === 'play')) return; set('verso_open_fresh', j.build); location.reload(); }).catch(function () {}); });
   setPrio(1);
   start();
 })();
