@@ -515,7 +515,9 @@ textarea{flex:1;min-height:46px;max-height:140px;resize:none;padding:10px 12px;b
     draw(); li.appendChild(box); ul.appendChild(li);
   }
 
-  var mus = null, YT = 'https://www.youtube-nocookie.com';
+  var mus = null, YT = 'https://www.youtube-nocookie.com', SC = 'https://w.soundcloud.com';
+  function musSC() { return !!mus && !!mus.items[mus.i] && /^https:\/\/soundcloud\.com\//.test(mus.items[mus.i].u); } function musSet() { return musSC() && /\/sets\//.test(mus.items[mus.i].u); }
+
   function musOff() { return get('verso_open_mus_off') === '1'; } function musMuted() { return get('verso_open_mus_mute') === '1'; }
   function musEnd() { if (!mus) return; clearTimeout(mus.t); mus = null; $('musbox').textContent = ''; $('mus').hidden = true; musShade(); }
   function musSync(v) {
@@ -532,15 +534,17 @@ textarea{flex:1;min-height:46px;max-height:140px;resize:none;padding:10px 12px;b
   }
   function musDraw() {
     if (!mus) return; musShade(); $('mus').hidden = false; var x = mus.items[mus.i], T = $('mustxt'), on = mus.st === 'play' || mus.st === 'load'; T.textContent = '';
-    if (/youtube\.com\//.test(x.u)) T.appendChild(el('small', 'YouTube')); T.append(mus.st === 'block' ? _t('Ťukni na ▶ a hudba začne hrať.') : mus.st === 'bad' ? _t('Hudba sa tu nedá prehrať.') : x.t);
-    $('musplay').textContent = on ? '⏸' : '▶'; $('musplay').setAttribute('aria-label', on ? _t('Zastaviť hudbu') : _t('Pustiť hudbu')); $('musmute').textContent = musMuted() ? '🔇' : '🔊'; $('musmute').setAttribute('aria-label', musMuted() ? _t('Zapnúť zvuk hudby') : _t('Stlmiť hudbu')); $('musnext').hidden = mus.items.length < 2;
+    if (/youtube\.com\//.test(x.u) || musSC()) T.appendChild(el('small', musSC() ? 'SoundCloud' : 'YouTube')); T.append(mus.st === 'block' ? _t('Ťukni na ▶ a hudba začne hrať.') : mus.st === 'bad' ? _t('Hudba sa tu nedá prehrať.') : x.t);
+    $('musplay').textContent = on ? '⏸' : '▶'; $('musplay').setAttribute('aria-label', on ? _t('Zastaviť hudbu') : _t('Pustiť hudbu')); $('musmute').textContent = musMuted() ? '🔇' : '🔊'; $('musmute').setAttribute('aria-label', musMuted() ? _t('Zapnúť zvuk hudby') : _t('Stlmiť hudbu')); $('musnext').hidden = mus.items.length < 2 && !musSet();
   }
-  function musCmd(f) { var x = $('musbox').querySelector('iframe'); if (x) x.contentWindow.postMessage(JSON.stringify({ event: 'command', func: f, args: [] }), YT); }
+  function musCmd(f) { var x = $('musbox').querySelector('iframe'); if (x && musSC()) return x.contentWindow.postMessage(JSON.stringify(f === 'mute' || f === 'unMute' ? { method: 'setVolume', value: f === 'mute' ? 0 : 100 } : { method: { playVideo: 'play', pauseVideo: 'pause' }[f] || f }), SC); if (x) x.contentWindow.postMessage(JSON.stringify({ event: 'command', func: f, args: [] }), YT); }
   function musPlay() {
     var M = mus, x = M.items[M.i], B = $('musbox'), m = /^https:\/\/www\.youtube\.com\/(?:watch\?v=([\w-]{11})|playlist\?list=([\w-]{12,60}))$/.exec(x.u), q = '?autoplay=1&enablejsapi=1&playsinline=1&rel=0' + (musMuted() ? '&mute=1' : '') + '&origin=' + encodeURIComponent(location.origin);
     clearTimeout(M.t); B.textContent = ''; M.st = 'load';
     if (m) { var f = el('iframe'); f.title = _t('Hudba'); f.allow = 'autoplay; encrypted-media'; f.referrerPolicy = 'strict-origin-when-cross-origin'; f.setAttribute('sandbox', 'allow-scripts allow-same-origin allow-presentation');
       f.onload = function () { f.contentWindow.postMessage(JSON.stringify({ event: 'listening', id: 1 }), YT); }; f.src = YT + '/embed/' + (m[1] ? m[1] + q : 'videoseries' + q + '&list=' + m[2]); B.appendChild(f); }
+    else if (musSC()) { var w = el('iframe'); w.title = _t('Hudba'); w.allow = 'autoplay; encrypted-media'; w.setAttribute('sandbox', 'allow-scripts allow-same-origin allow-presentation');
+      w.onload = function () { ['ready', 'play', 'pause', 'finish', 'error'].forEach(function (n) { w.contentWindow.postMessage(JSON.stringify({ method: 'addEventListener', value: n }), SC); }); }; w.src = SC + '/player/?url=' + encodeURIComponent(x.u) + '&auto_play=true&visual=true&show_comments=false&show_teaser=false'; B.appendChild(w); }
     else if (/^https:\/\/[^?#]+\.(mp3|m4a|aac|ogg|opus)$/i.test(x.u)) { var a = new Audio(x.u); a.muted = musMuted(); a.hidden = true; B.appendChild(a);
       a.onplaying = function () { musIs(M, a, 1); }; a.onpause = function () { if (!a.ended) musIs(M, a, 2); }; a.onended = function () { musIs(M, a, 0); }; a.onerror = function () { musBad(M, a); }; a.play().catch(function (e) { if (e.name === 'NotAllowedError') musBlock(M, a); }); }
     else { musDraw(); return musBad(M, null); }
@@ -549,18 +553,20 @@ textarea{flex:1;min-height:46px;max-height:140px;resize:none;padding:10px 12px;b
   function musHere(M, n) { return mus === M && (!n || n.parentNode === $('musbox')); }
   function musBlock(M, n) { if (musHere(M, n) && M.st === 'load') { M.st = 'block'; musDraw(); } }
   function musIs(M, n, s) { if (!musHere(M, n) || s < 0 || s > 2) return; clearTimeout(M.t);
-    if (s === 1) { M.st = 'play'; M.fails = 0; } else if (s === 2) M.st = 'pause'; else if (s === 0) { var list = /playlist/.test(M.items[M.i].u); M.t = setTimeout(function () { if (musHere(M, n)) musNext(); }, list ? 5000 : 300); return; } musDraw(); }
+    if (s === 1) { M.st = 'play'; M.fails = 0; } else if (s === 2) M.st = 'pause'; else if (s === 0) { var list = /playlist|\/sets\//.test(M.items[M.i].u); M.t = setTimeout(function () { if (musHere(M, n)) musNext(); }, list ? 5000 : 300); return; } musDraw(); }
   function musBad(M, n) { if (!musHere(M, n)) return; M.fails++; if (M.fails >= M.items.length) { clearTimeout(M.t); M.st = 'bad'; $('musbox').textContent = ''; return musDraw(); } M.t = setTimeout(function () { if (musHere(M, n)) musNext(); }, 800); }
   function musNext() { mus.i = (mus.i + 1) % mus.items.length; musPlay(); }
   function musGo() { set('verso_open_mus_off', ''); var a = $('musbox').firstChild; mus.fails = 0; if (!a) return musPlay(); if (a.tagName === 'AUDIO') a.play().catch(function () {}); else musCmd('playVideo'); mus.st = 'load'; var M = mus; clearTimeout(M.t); M.t = setTimeout(function () { musBlock(M, a); }, 6000); musDraw(); }
   $('musplay').onclick = function () { if (!mus) return; if (mus.st !== 'play' && mus.st !== 'load') return musGo(); musStop(); };
   function musStop() { if (!mus) return; set('verso_open_mus_off', '1'); var a = $('musbox').firstChild; clearTimeout(mus.t); if (a && a.tagName === 'AUDIO') a.pause(); else if (mus.st === 'load') $('musbox').textContent = ''; else musCmd('pauseVideo'); mus.st = 'pause'; musDraw(); }
   $('musmute').onclick = function () { if (!mus) return; var v = !musMuted(); set('verso_open_mus_mute', v ? '1' : ''); var a = $('musbox').firstChild; if (a && a.tagName === 'AUDIO') a.muted = v; else musCmd(v ? 'mute' : 'unMute'); musDraw(); };
-  $('musnext').onclick = function () { if (mus && mus.items.length) { set('verso_open_mus_off', ''); mus.fails = 0; musNext(); } };
+  $('musnext').onclick = function () { if (mus && mus.items.length) { set('verso_open_mus_off', ''); if (musSet() && mus.st !== 'bad' && $('musbox').firstChild) { mus.fails = 0; musCmd('next'); return; } mus.fails = 0; musNext(); } };
   document.addEventListener('click', function (e) { if (mus && mus.st === 'block' && !e.target.closest('#mus')) musGo(); });
   addEventListener('message', function (e) { var f = $('musbox').querySelector('iframe'); if (!mus || !f || e.origin !== YT || e.source !== f.contentWindow) return; var d; try { d = typeof e.data === 'string' ? JSON.parse(e.data) : e.data; } catch (x) { return; } if (!d) return;
     if (d.event === 'onError') return musBad(mus, f); var s = d.event === 'onStateChange' ? d.info : d.info && d.info.playerState; if (typeof s !== 'number' || (s === f._s && s !== 1)) return; if (f._s === s && mus.st === 'play') return; f._s = s;
     if (s === 1 && musOff()) return musCmd('pauseVideo'); musIs(mus, f, s); });
+  addEventListener('message', function (e) { var f = $('musbox').querySelector('iframe'); if (!musSC() || !f || e.origin !== SC || e.source !== f.contentWindow) return; var d; try { d = typeof e.data === 'string' ? JSON.parse(e.data) : e.data; } catch (x) { return; } if (!d) return;
+    if (d.method === 'ready') { if (musMuted()) musCmd('mute'); } else if (d.method === 'error') musBad(mus, f); else if (d.method === 'play') { if (musMuted()) musCmd('mute'); if (musOff()) return musCmd('pauseVideo'); musIs(mus, f, 1); } else if (d.method === 'pause') { if (mus.st !== 'load') musIs(mus, f, 2); } else if (d.method === 'finish') musIs(mus, f, 0); });
   var sending = false, netKeep = 0;
   function flush() {
     if (sending) return; var q = queue.find(function (x) { return !x.id; }); if (!q) return; sending = true;
