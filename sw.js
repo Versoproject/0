@@ -199,8 +199,10 @@ async function versoSwShow(d) {
   if (lvl === 'off') return 'display-off';
   let prev = null;
   try { const ns = await self.registration.getNotifications({ tag: VERSO_SUMMARY_TAG }); prev = ns.length ? ns[ns.length - 1].data : null; } catch (e) {}
-  const c = { u: 0, a: 0, o: 0, last: {}, w: {} };
-  if (prev && prev.c) { c.u = prev.c.u || 0; c.a = prev.c.a || 0; c.o = prev.c.o || 0; c.last = prev.c.last || {}; c.w = prev.c.w || {}; }
+  const c = { u: 0, a: 0, o: 0, last: {}, w: {}, s: {} };
+  if (prev && prev.c) { c.u = prev.c.u || 0; c.a = prev.c.a || 0; c.o = prev.c.o || 0; c.last = prev.c.last || {}; c.w = prev.c.w || {}; c.s = prev.c.s || {}; }
+
+  if (d.sb === true) c.s[tier] = 1; const sb = (t) => c.s[t] ? ' \u{1F319}' : '';
 
   if (d.watch && d.watch !== 'mute' && d.entry) {
     if (c.w[d.entry]) return 'discuss-once';
@@ -222,12 +224,12 @@ async function versoSwShow(d) {
   const top = c.u ? 'u' : (c.a ? 'a' : 'o');
   const head = top === 'u' ? `⚠ URGENT ${c.u}` : (top === 'a' ? `ATTENTION ${c.a}` : `${c.o} new`);
   const nm = (t) => (c.last[t] && c.last[t].who ? ` (${String(c.last[t].who).replace(/[()]/g, '')})` : '');
-  const rest = [top !== 'u' && c.u ? `${c.u} urgent${nm('u')}` : '', top !== 'a' && c.a ? `${c.a} attention${nm('a')}` : '', top !== 'o' && c.o ? `${c.o} new${nm('o')}` : ''].filter(Boolean).join(' · ');
+  const rest = [top !== 'u' && c.u ? `${c.u} urgent${nm('u')}${sb('u')}` : '', top !== 'a' && c.a ? `${c.a} attention${nm('a')}${sb('a')}` : '', top !== 'o' && c.o ? `${c.o} new${nm('o')}${sb('o')}` : ''].filter(Boolean).join(' · ');
   const lastTop = c.last[top] || {};
   const loud = tier === 'u' || tier === 'a';
   const urgent = tier === 'u';
   const opts = {
-    body: (lastTop.body || '') + (rest ? `\n+ ${rest}` : ''),
+    body: (lastTop.body || '') + sb(top) + (rest ? `\n+ ${rest}` : ''),
     tag: VERSO_SUMMARY_TAG,
     renotify: loud,
     requireInteraction: top === 'u',
