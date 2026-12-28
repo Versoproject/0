@@ -178,6 +178,8 @@ async function versoSwDisplay() {
 async function versoSwShow(d) {
   d = d || {};
 
+  if (d.pos) { await self.registration.showNotification('👁 VERSO MAP', { body: String(d.body || '').slice(0, 160), tag: 'verso-pos', silent: true, icon: './icons/verso-192.png', badge: './icons/verso-192.png', data: { url: './#mapperm', pos: 1 } }); return 'pos'; }
+
   try {
     if (d.entry && d.project && typeof d.body === 'string') {
       const pj = String(d.project), tag = '#' + d.entry + ' ' + pj;
@@ -323,10 +325,12 @@ self.addEventListener('notificationclick', (e) => {
     for (const w of wins) {
       if ('focus' in w) {
         await w.focus();
+        if (e.notification.data && e.notification.data.pos) { w.postMessage({ type: 'verso-pos-open' }); return; }
         w.postMessage({ type: 'verso-open', entry, read });
         return;
       }
     }
+    if (e.notification.data && e.notification.data.pos) { await self.clients.openWindow('./#mapperm'); return; }
     await self.clients.openWindow('./' + (entry ? ('?open=' + encodeURIComponent(entry) + (read ? '&read=1' : '')) : ''));
   })());
 });
