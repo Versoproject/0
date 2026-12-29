@@ -229,10 +229,12 @@ async function versoSwShow(d) {
   const nm = (t) => (c.last[t] && c.last[t].who ? ` (${String(c.last[t].who).replace(/[()]/g, '')})` : '');
   const rest = [top !== 'u' && c.u ? `${c.u} urgent${nm('u')}${sb('u')}` : '', top !== 'a' && c.a ? `${c.a} attention${nm('a')}${sb('a')}` : '', top !== 'o' && c.o ? `${c.o} new${nm('o')}${sb('o')}` : ''].filter(Boolean).join(' · ');
   const lastTop = c.last[top] || {};
+
+  const noClk = (t) => String(t).replace(/\u{1F515}(?=[\s\u200B-\u200F\uFE0F]*@)/gu, '\u{1F515}\u00B7');
   const loud = tier === 'u' || tier === 'a';
   const urgent = tier === 'u';
   const opts = {
-    body: (lastTop.body || '') + sb(top) + (rest ? `\n+ ${rest}` : ''),
+    body: noClk((lastTop.body || '') + sb(top) + (rest ? `\n+ ${rest}` : '')) + (d.thru === true && who ? ' \u{1F515}@' + who.replace(/[\r\n]/g, ' ') : ''),
     tag: VERSO_SUMMARY_TAG,
     renotify: loud,
     requireInteraction: top === 'u',
