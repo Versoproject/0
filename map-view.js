@@ -31,7 +31,7 @@ var VVIEW = function (cv, V) {
   me.toWorld = function (px, py) { var s = sc(), c = Math.cos(-me.rot), n = Math.sin(-me.rot), a = (px - W * me.ax) / s, b = (py - H * me.ay) / s; return [me.cx + a * c - b * n, me.cy + a * n + b * c]; };
   me.toScreen = function (X, Y) { var s = sc(), c = Math.cos(me.rot), n = Math.sin(me.rot), a = (X - me.cx) * s, b = (Y - me.cy) * s; return [W * me.ax + a * c - b * n, H * me.ay + a * n + b * c]; };
   me.size = function () { var r = cv.getBoundingClientRect(), d = Math.min(2.5, window.devicePixelRatio || 1), w = cv.clientWidth || r.width, h = cv.clientHeight || r.height; if (w === W && h === H && d === R) return; W = w; H = h; R = d; cv.width = Math.round(W * R); cv.height = Math.round(H * R); me.ask(); };
-  me.ask = function () { if (!want) want = requestAnimationFrame(function () { want = 0; draw(); }); };
+  me.ask = function () { if (!me.off && !want) want = requestAnimationFrame(function () { want = 0; draw(); }); };
   me.clamp = function () { me.z = Math.max(6.4, Math.min(19.5, me.z)); me.cx = Math.max(V.wx(16.5), Math.min(V.wx(22.9), me.cx)); me.cy = Math.max(V.wy(49.8), Math.min(V.wy(47.5), me.cy)); };
   me.cellsReset = function () { ready.clear(); busy.clear(); me.ask(); };
   function view() { var p = [me.toWorld(0, 0), me.toWorld(W, 0), me.toWorld(0, H), me.toWorld(W, H)], a = p.map(function (q) { return q[0]; }), b = p.map(function (q) { return q[1]; }); return [Math.min.apply(0, a), Math.min.apply(0, b), Math.max.apply(0, a), Math.max.apply(0, b)]; }
