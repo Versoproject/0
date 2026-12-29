@@ -1,5 +1,5 @@
 
-const SHELL = 'verso-mapshell-13', FILES = ['/map.html', '/map-core.js', '/map-view.js', '/map-road.js', '/map-host.js', '/map-1.html', '/map-1-core.js', '/map-1-view.js', '/map-1-live.js', '/map.webmanifest', '/icons/verso-192.png'].map((f) => new URL('.' + f, self.location.href).pathname);
+const SHELL = 'verso-mapshell-14', FILES = ['/map.html', '/map-core.js', '/map-view.js', '/map-road.js', '/map-host.js', '/map-1.html', '/map-1-core.js', '/map-1-view.js', '/map-1-live.js', '/map.webmanifest', '/icons/verso-192.png', '/icons/verso-map-192.png'].map((f) => new URL('.' + f, self.location.href).pathname);
 self.addEventListener('install', (e) => e.waitUntil(caches.open(SHELL).then((c) => c.addAll(FILES.map((f) => new Request(f, { cache: 'reload' })))).then(() => self.skipWaiting())));
 self.addEventListener('activate', (e) => e.waitUntil(caches.keys().then((k) => Promise.all(k.filter((n) => n.startsWith('verso-mapshell-') && n !== SHELL).map((n) => caches.delete(n)))).then(() => self.clients.claim())));
 
