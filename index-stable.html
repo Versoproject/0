@@ -32212,11 +32212,11 @@ function zzz_wl_paint_now() {
     pv.title = [rs ? (rs.kind === 'access' ? 'ACCESS active (from ' + rs.users + ') - tap / Ctrl + A = end' : 'PREVIEW AS ' + rs.users + ' - tap = end') : '', on ? 'INCOGNITO on - tap = off' : '', op ? 'REMOTE ACCESS open - Ctrl + R = close' : '', lv ? 'LIVE session - Ctrl + L' : ''].filter(Boolean).join(' · ');
   }
   if (x && inp) x.hidden = !inp.value;
-  { const g = document.getElementById('zzzWlGo'); if (g && inp) { const on = zzz_wl_keep().indexOf(zzz_wl_keep_norm(zzz_wl_link(inp.value))) >= 0; g.style.boxShadow = on ? '0 0 0 2px #4caf50' : ''; g.title = on ? 'Open · hold 1 s = forget this address' : 'Open · hold 1 s = remember this address'; } }
+  { const g = document.getElementById('zzzWlGo'); if (g && inp) { const on = zzz_wl_keep().indexOf(zzz_wl_keep_norm(zzz_wl_link(inp.value))) >= 0; g.style.boxShadow = on ? '0 0 0 2px #4caf50' : ''; g.title = on ? 'Open · hold 1 s = forget this address · 3 s = open in …' : 'Open · hold 1 s = remember this address · 3 s = open in …'; } }
   try { zzz_recompute_logo_status(); } catch (e) {}
 }
 
-const ZZZ_WL_HOLD_MS = 1000;
+const ZZZ_WL_HOLD_MS = 1000, ZZZ_WL_WAYS_MS = 3000;
 function zzz_wl_keep_norm(u) { return String(u || '').trim().replace(/^https?:\/\//i, '').replace(/^www\./i, '').replace(/\/+$/, '').replace(/^[^/?#]+/, h => h.toLowerCase()); }
 function zzz_wl_keep() { try { const l = JSON.parse(localStorage.getItem(zzz_ukey('zzz_wl_keep')) || '[]'); return Array.isArray(l) ? l.filter(x => typeof x === 'string' && x) : []; } catch (e) { return []; } }
 function zzz_wl_keep_toggle(v) {
@@ -32227,6 +32227,32 @@ function zzz_wl_keep_toggle(v) {
   if (!on) { try { const h = zzz_brw_hist().filter(x => zzz_wl_keep_norm(x) !== a); localStorage.setItem(zzz_ukey('zzz_brw_mem'), JSON.stringify(h)); } catch (e) {} }
   try { zzz_haptic_pulse(on ? 40 : 70); } catch (e) {}
   zzz6f2_show_toast(on ? '⭐ Remembered: ' + a + ' · hold 🔍 again = forget' : '🗑 Forgotten: ' + a, 'ok', 2600); zzz_wl_paint();
+}
+
+const ZZZ_WL_WAYS = [['🌐 VB', null], ['↗ Chrome', 'com.android.chrome'], ['↗ Edge', 'com.microsoft.emmx']];
+function zzz_wl_open_in(u, pkg) {
+  if (pkg === null) { zzz_vb_go(u); return; }
+  if (!/Android/i.test(navigator.userAgent || '')) { window.open(u, '_blank', 'noopener'); return; }
+  const m = /^(https?):\/\/([^#]*)/i.exec(u); if (!m) return;
+  const a = document.createElement('a'); a.target = '_blank'; a.rel = 'noopener'; a.dataset.zzzSigned = '1'; a.style.display = 'none';
+  a.href = 'intent://' + m[2] + '#Intent;scheme=' + m[1].toLowerCase() + ';package=' + pkg + ';S.browser_fallback_url=' + encodeURIComponent('https://play.google.com/store/apps/details?id=' + pkg) + ';end';
+  document.body.appendChild(a); a.click(); setTimeout(() => a.remove(), 1000);
+}
+function zzz_wl_ways(v) {
+  const link = zzz_wl_link(v), h = zzz_conn_host(link);
+  if (!link || !h) { zzz6f2_show_toast('Write a web address first (e.g. github.com/login), then hold 🔍 for 3 s = choose where it opens.', 'info', 3200); return; }
+  const o = document.createElement('div'); o.className = 'zzz-media-confirm'; o.setAttribute('data-zzz-ways', '1'); const b = document.createElement('div'); b.className = 'zzz-media-confirm-box'; b.setAttribute('data-5s', 'OPEN IN'); o.appendChild(b);
+  const el = (c, t) => { const x = document.createElement('div'); x.className = c; x.textContent = t; x.style.overflowWrap = 'anywhere'; b.appendChild(x); return x; };
+  el('zzz-media-confirm-t', '🚪 OPEN IN'); el('zzz-media-confirm-text', zzz_wl_keep_norm(link));
+  let always = false; const row = () => { const x = document.createElement('div'); x.className = 'zzz-media-confirm-row'; x.style.flexWrap = 'wrap'; b.appendChild(x); return x; };
+  const mk = (to, t, on, fn) => { const x = document.createElement('button'); x.type = 'button'; x.className = 'zzz-media-btn' + (on ? ' is-on' : ''); x.textContent = t; x.addEventListener('click', () => fn(x)); to.appendChild(x); return x; };
+  const q = zzz_vb_route(h), r1 = row(), r2 = row();
+  ZZZ_WL_WAYS.forEach(([t, k]) => mk(r1, t, k === null ? !q.br : q.br && (q.pkg || 'com.android.chrome') === k, () => {
+    if (always) { if (k === null && q.br && q.at !== h) zzz6f2_show_toast('↗ ' + h + ' follows ' + q.at + ' - change it in VB SETUP › ↗ BROWSERS.', 'info', 5000); else zzz_vb_route_set(h, k === 'com.android.chrome' ? '' : k); }
+    if (k === null && q.br && !always) zzz6f2_show_toast('↗ ' + h + ' is set to another browser and may open there - tick ALWAYS with 🌐 VB to change it.', 'info', 4500);
+    o.remove(); zzz_wl_open_in(link, k); }));
+  mk(r2, '☐ ALWAYS for ' + h, false, (x) => { always = !always; x.textContent = (always ? '☑' : '☐') + ' ALWAYS for ' + h; x.classList.toggle('is-on', always); });
+  o.addEventListener('click', (e) => { if (e.target === o && Date.now() - at > 600) o.remove(); }); const at = Date.now(); document.body.appendChild(o);
 }
 
 let zzzWlLiveT = 0;
@@ -32297,11 +32323,13 @@ async function zzz_wl_go(watch) {
     const inp = document.getElementById('zzzWlInput'); if (!inp) return false;
     inp.addEventListener('input', () => { zzz_wl_paint(); zzz_wl_live(); });
     inp.addEventListener('focus', () => { if (inp.value.trim().length >= 2) zzz_wl_live(); });
-    { const g = document.getElementById('zzzWlGo'); if (g) { let ht = null, held = 0; const off = () => { clearTimeout(ht); ht = null; };
+    { const g = document.getElementById('zzzWlGo'); if (g) { let t1 = null, t3 = null, step = 0, done = 0; const off = () => { clearTimeout(t1); clearTimeout(t3); t1 = t3 = null; };
       g.style.touchAction = 'manipulation'; g.addEventListener('contextmenu', (e) => e.preventDefault());
-      g.addEventListener('pointerdown', () => { off(); ht = setTimeout(() => { held = Date.now(); zzz_wl_keep_toggle(inp.value); }, ZZZ_WL_HOLD_MS); });
-      ['pointerup', 'pointercancel', 'pointerleave'].forEach(n => g.addEventListener(n, () => { if (held) held = Date.now(); off(); }));
-      g.addEventListener('click', (e) => { e.stopPropagation(); if (held && Date.now() - held < 700) { held = 0; e.preventDefault(); return; } held = 0; zzz_wl_load(); });
+      g.addEventListener('pointerdown', () => { off(); step = 0; done = 0; t1 = setTimeout(() => { step = 1; try { zzz_haptic_pulse(40); } catch (e) {} }, ZZZ_WL_HOLD_MS);
+        t3 = setTimeout(() => { step = 3; try { zzz_haptic_pulse(70); } catch (e) {} zzz_wl_ways(inp.value); }, ZZZ_WL_WAYS_MS); });
+      g.addEventListener('pointerup', () => { off(); if (step === 1) zzz_wl_keep_toggle(inp.value); if (step) done = Date.now(); step = 0; });
+      ['pointercancel', 'pointerleave'].forEach(n => g.addEventListener(n, () => { off(); if (step) done = Date.now(); step = 0; }));
+      g.addEventListener('click', (e) => { e.stopPropagation(); if (Date.now() - done < 700) { e.preventDefault(); return; } zzz_wl_load(); });
       try { const m = zzz_mic_btn(inp, () => zzz_wl_load(), 'zzz-wl-btn zzz-wl-mic'); g.parentNode.insertBefore(m, g); } catch (e) {}
       try { const fv = document.createElement('button'); fv.type = 'button'; fv.className = 'zzz-wl-btn zzz-wl-fav'; fv.textContent = '🔖'; fv.title = 'VB SPACE'; fv.addEventListener('click', (e) => { e.stopPropagation(); zzz_brw_fav_open(); }); g.parentNode.insertBefore(fv, g); } catch (e) {} } }
     inp.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); zzz_wl_go(false); } if (e.key === 'Escape') { inp.value = ''; zzz_wl_paint(); inp.blur(); } });
@@ -33037,6 +33065,22 @@ const ZZZ_CONN_SRC = [['own1', '🟡 OWN FIRST', 'Your own login first, the pack
   ['pkg', '📦 ONLY PACKAGE', 'Never your own - TV stops using your login'], ['both', '⇄ BOTH', 'Both allowed - one at a time, the limit is taken from the one in use'],
   ['auto', '⚙ AUTO', 'Verso picks: the one still in limit / working first']];
 function zzz_cat_host(r) { return zzz_conn_host((r && r.open_url) || '') || String(((r && r.help) || {}).host || '').toLowerCase().replace(/^www\./, ''); }
+function zzz_vb_route(h) {
+  const o = zzz_brw_opts(), li = (k) => String(o[k] || '').split(',').map(x => x.trim()).filter(Boolean), off = li('vbxo');
+  let at = ''; li('vbx').forEach(d => { if (off.indexOf(d) < 0 && (h === d || h.endsWith('.' + d)) && d.length > at.length) at = d; });
+  return at ? { br: 1, at, pkg: zzz_vb_br_of(h) || '' } : { br: 0, at: '', pkg: '' };
+}
+function zzz_vb_route_set(h, pkg) {
+  const o = zzz_brw_opts(), li = (k) => String(o[k] || '').split(',').map(x => x.trim()).filter(Boolean);
+  const x = li('vbx').filter(d => d !== h), b = li('vbxb').filter(d => d.split('>')[0] !== h), f = li('vbxo').filter(d => d !== h);
+  if (pkg !== null) { x.push(h); if (pkg) b.push(h + '>' + pkg); }
+  zzz_brw_opts_set({ vbx: x.join(','), vbxb: b.join(','), vbxo: f.join(','), vbxt: Date.now() });
+}
+function zzz_conn_opens(c) {
+  if (c.tv) return '📺 in Verso · ' + (zzz_tv_player() === 'televizo' ? 'plays in TELEVIZO' : 'VERSO PLAYER'); const h = zzz_conn_host(c.link); if (!h) return '';
+  const q = zzz_vb_route(h); if (q.br) return '↗ ' + (q.pkg ? zzz_vb_br_name(q.pkg) : 'Chrome');
+  return '🌐 VB' + (String(zzz_brw_opts().vbs || '').split(',').map(x => x.trim()).some(d => d && (h === d || h.endsWith('.' + d))) ? ' · 🔰 stays logged in' : '');
+}
 function zzz_same_site(a, b) { a = String(a || ''); b = String(b || ''); if (!a || !b) return false; if (a === b) return true; const s = a.length < b.length ? a : b, l = s === a ? b : a; return s.indexOf('.') > 0 && l.endsWith('.' + s); }
 function zzz_cat_match_sys(rows, c) { if (!c || !Array.isArray(rows)) return null; const ch = zzz_conn_host(c.link || '');
   return rows.find(r => r.owner === 'verso' && (() => { const h = zzz_cat_host(r); return h && (zzz_same_site(h, ch) || zzz_conn_tags(c).some(t => zzz_same_site(h, t.split(' › ').pop()))); })()) || null; }
@@ -33369,6 +33413,7 @@ async function zzz_conn_open(startTab, opt) {
       if (showOff) head.appendChild(btn('↩', false, async () => { delete c.off; await save(); if (c.tv && !c.pause && !data.lock && c.src !== 'pkg') zzz_tv_call('tv_lock', { id: c.tv, lock: false }).catch(() => {}); paint(); }, 'Put back'));
       d.appendChild(head);
       if (zzz_conn_tags(c).length) { const tl = document.createElement('div'); tl.style.cssText = 'color:#8fb8d8;font-size:11px;margin:-2px 0 2px'; tl.textContent = '🏷 ' + c.tags.join(' · '); d.appendChild(tl); }
+      if (openId !== c.id && !c.off && !shadow) { let t = ''; try { t = zzz_conn_opens(c); } catch (e) {} if (t) { const x = document.createElement('div'); x.setAttribute('data-zzz-way', '1'); x.style.cssText = 'color:#9ab;font-size:11px;margin:-2px 0 2px'; x.textContent = '🚪 ' + t; d.appendChild(x); } }
       if (openId !== c.id && !c.off) { const n = zzz_conn_twins(c, data.conn).length; if (n) { const x = document.createElement('div'); x.setAttribute('data-zzz-twins', '1'); x.style.cssText = 'color:#8fb8d8;font-size:11px;margin:-2px 0 2px'; x.textContent = 'ℹ ' + (n + 1) + ' × ' + zzz_conn_site(c) + (c.user ? ' · ' + c.user : ''); d.appendChild(x); } }
       if (openId === c.id && !c.off) {
         const snap = zzz_conn_snap(c); let twinT = '';
@@ -33389,16 +33434,25 @@ async function zzz_conn_open(startTab, opt) {
           if (miss.length) { const alt = document.createElement('div'); alt.className = 'zzz-media-diss-s'; alt.textContent = 'Easier: log in once in VB and tap SAVE at „SAVE TO OVERSE GATE?“ - then 🔑 in the VB bar works without these steps.'; rd.appendChild(alt); }
           const nx = miss.find(x => x[2]); if (nx) { const b2 = btn('▶ NEXT: ' + nx[1], true, nx[2], 'Does the next missing step'); b2.style.marginTop = '6px'; rd.appendChild(b2); } };
         const stay = document.createElement('div'); stay.setAttribute('data-zzz-stay', '1'); stay.style.cssText = 'display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin:6px 0';
-        const stayPaint = () => { stay.textContent = ''; const h = zzz_conn_host(c.link); stay.style.display = h && !shadow ? '' : 'none'; if (!h || shadow) return;
+        const stayPaint = () => { stay.textContent = ''; const h = zzz_conn_host(c.link); const away = h && zzz_vb_route(h).br; stay.style.display = h && !shadow && !away && !c.tv ? '' : 'none'; if (!h || shadow || away || c.tv) return;
           const cur = () => String(zzz_brw_opts().vbs || '').split(',').map(x => x.trim()).filter(Boolean), own = cur().includes(h), over = cur().find(x => x !== h && h.endsWith('.' + x)), on = own || !!over;
           stay.appendChild(btn('🔰 STAY LOGGED IN IN VB · ' + (on ? 'ON' : 'OFF'), on, () => {
             if (over && !own) { zzz6f2_show_toast('🔰 ' + h + ' is on through ' + over + ' - change it in VB SETUP › SITES & LOGIN › MY SITES.', 'info', 5000); return; }
             const l = cur(); zzz_brw_opts_set({ vbs: (own ? l.filter(x => x !== h) : l.concat(h)).join(','), vbst: Date.now() }); try { zzz_ls_push(zzz_ls_get()); } catch (e) {} stayPaint();
             zzz6f2_show_toast(own ? '🔰 ' + h + ' is out of MY SITES - VB forgets its login when the window closes.' : '🔰 ' + h + ' is in MY SITES - log in once more in VB, then you stay logged in. Whoever holds your unlocked phone is logged in there too.', 'ok', 7000); }, 'The same list as VB SETUP › SITES & LOGIN › MY SITES')); };
-        const facts = () => { try { ready(); } catch (e) {} try { stayPaint(); } catch (e) {} dt.textContent = zzz_conn_dates(c); const t = zzz_conn_twin_text(c, data.conn); tw.textContent = t; tw.style.display = t ? '' : 'none'; return t; };
+        const opens = document.createElement('div'); opens.setAttribute('data-zzz-opens', '1'); opens.style.cssText = 'margin:6px 0';
+        const opensPaint = () => { opens.textContent = ''; const h = zzz_conn_host(c.link); opens.style.display = (h || c.tv) && !shadow ? '' : 'none'; if ((!h && !c.tv) || shadow) return;
+          const l = document.createElement('div'); l.style.cssText = 'color:#d4af37;font-size:12px;font-weight:700'; l.textContent = '🚪 OPENS IN' + (c.tv ? ' · ' + zzz_conn_opens(c) + ' (MEDIA CENTER › ⚙ SETUP changes the player)' : ''); opens.appendChild(l); if (c.tv) return;
+          const q = zzz_vb_route(h), g = document.createElement('div'); g.style.cssText = 'display:flex;gap:6px;flex-wrap:wrap;margin:4px 0'; opens.appendChild(g);
+          const set = [['🌐 VB', null], ['↗ Chrome', ''], ['↗ Edge', 'com.microsoft.emmx']]; if (q.br && q.pkg && !set.some(x => x[1] === q.pkg) && q.pkg !== 'com.android.chrome') set.push(['↗ ' + zzz_vb_br_name(q.pkg), q.pkg]);
+          set.forEach(([t, k]) => { const on = k === null ? !q.br : q.br && (q.pkg === k || (k === '' && q.pkg === 'com.android.chrome'));
+            g.appendChild(btn(t, on, () => { if (k === null && q.br && q.at !== h) { zzz6f2_show_toast('↗ ' + h + ' follows ' + q.at + ' - change it in VB SETUP › ↗ BROWSERS.', 'info', 5000); return; }
+              zzz_vb_route_set(h, k); opensPaint(); stayPaint(); zzz6f2_show_toast(h + ' opens in ' + t.replace(/^\S+ /, '') + '.', 'ok', 2200); }, 'The same list as VB SETUP › ↗ BROWSERS')); });
+          if (q.br) { const n = document.createElement('div'); n.className = 'zzz-media-diss-s'; n.textContent = 'This browser keeps its own login. Your password goes there only when you pick OVERSE GATE and confirm with your finger.'; opens.appendChild(n); } };
+        const facts = () => { try { ready(); } catch (e) {} try { opensPaint(); } catch (e) {} try { stayPaint(); } catch (e) {} dt.textContent = zzz_conn_dates(c); const t = zzz_conn_twin_text(c, data.conn); tw.textContent = t; tw.style.display = t ? '' : 'none'; return t; };
         let restat = null, badge = null; const ch = () => { c.at = Date.now(); zzz_conn_stamp(c, snap); const t = facts(); if (t && t !== twinT) zzz6f2_show_toast(t, 'info', 6000); twinT = t; const p = save(); if (restat) { try { restat(); } catch (e) {} } if (badge) { try { badge(); } catch (e) {} } return p; };
         const ways = (c.need || []).map(k => (ZZZ_CONN_NEEDS.find(x => x[0] === k) || [])[1]).filter(Boolean);
-        const hint = document.createElement('div'); hint.className = 'zzz-media-diss-s'; hint.textContent = ways.length ? 'This login asks for: ' + ways.join(' → ') + '.' : 'Mark below what this login asks for.'; d.appendChild(hint); twinT = facts(); d.append(dt, tw, stay, rd);
+        const hint = document.createElement('div'); hint.className = 'zzz-media-diss-s'; hint.textContent = ways.length ? 'This login asks for: ' + ways.join(' → ') + '.' : 'Mark below what this login asks for.'; d.appendChild(hint); twinT = facts(); d.append(dt, tw, opens, stay, rd);
 
         const grp = (title, sub, col) => { const x = document.createElement('div'); x.style.cssText = 'border:1px solid ' + col + ';border-radius:10px;padding:6px 8px;margin:8px 0';
           const t = document.createElement('div'); t.style.cssText = 'color:' + col + ';font-size:12px;font-weight:800;letter-spacing:.5px'; t.textContent = title; x.appendChild(t);
@@ -65750,7 +65804,7 @@ async function zzz_quick_setup_render(host) {
   { sec('⭐ WEB LINE · remembered addresses');
     const w = document.createElement('div'); w.setAttribute('data-zzz-wlkeep', '1'); box.appendChild(w);
     const paint = () => { w.textContent = ''; const l = zzz_wl_keep(), n = document.createElement('div'); n.className = 'zzz-media-diss-s';
-      n.textContent = (l.length ? '' : 'Nothing remembered yet. ') + 'Write an address in the Web line and hold 🔍 for 1 s = remember it, hold again = forget. Saved on this device, only for you.'; w.appendChild(n);
+      n.textContent = (l.length ? '' : 'Nothing remembered yet. ') + 'Write an address in the Web line and hold 🔍 for 1 s = remember it, hold again = forget, hold 3 s = choose VB / Chrome / Edge. Saved on this device, only for you.'; w.appendChild(n);
       l.forEach(a => { const r = document.createElement('div'); r.className = 'zzz16-row'; const t = document.createElement('div'); t.style.cssText = 'overflow-wrap:anywhere;min-width:0'; t.textContent = a; r.appendChild(t);
         const g = document.createElement('div'); g.style.cssText = 'display:flex;gap:6px;flex:0 0 auto'; const mk = (x, on, fn) => { const b = document.createElement('button'); b.type = 'button'; b.className = 'zzz16-btn' + (on ? ' is-on' : ''); b.textContent = x; b.addEventListener('click', fn); g.appendChild(b); };
         mk('🌐 OPEN', true, () => zzz_vb_go('https://' + a)); mk('🗑 FORGET', false, () => { zzz_wl_keep_toggle(a); paint(); }); r.appendChild(g); w.appendChild(r); }); };
@@ -67149,7 +67203,7 @@ function zzz2rws_queue_sync() {
   zzz2rws_sync_gold();
 })();
 
-const VERSO_BUILD = '2026-12-30 20:04';
+const VERSO_BUILD = '2026-12-30 21:01';
 
 const ZZZ_DEV_AUTO_UPDATE = true;
 let zzzDevAuSig = null, zzzDevAuAt = 0, zzzDevAuBusy = false;
