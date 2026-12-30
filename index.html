@@ -33404,9 +33404,9 @@ async function zzz_conn_open(startTab, opt) {
         { const ub = document.createElement('div'); ub.className = 'zzz-media-diss-s'; ub.textContent = 'USED BY: ' + zzz_conn_used(c); sg.appendChild(ub); }
         { const dup = zzz_conn_dup_of(c, data.conn); if (dup) { const w = document.createElement('div'); w.style.cssText = 'display:flex;gap:6px;align-items:center;flex-wrap:wrap;color:#e8a33d;font-size:12px;margin:4px 0'; w.append('⚠ same service + username as „' + (dup.n || 'connector') + '“', btn('MERGE INTO THIS', false, async () => { zzz_conn_merge(c, dup); await save(); paint(); }, 'Joins the other one into this - it goes to REMOVED')); sg.appendChild(w); } }
         { const ar2 = document.createElement('div'); ar2.style.cssText = 'display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin:4px 0';
-          ar2.appendChild(btn(c.pause ? '⏸ PAUSED' : '▶ ACTIVE', !c.pause, async () => { c.pause = c.pause ? undefined : Date.now(); ch();
+          ar2.appendChild(btn(c.pause ? '⏸ NOT USING' : '▶ USING', !c.pause, async () => { c.pause = c.pause ? undefined : Date.now(); ch();
             if (c.tv) { try { await zzz_tv_call('tv_lock', { id: c.tv, lock: !!c.pause || !!data.lock || c.src === 'pkg' }); delete zzzConnStat[c.tv]; } catch (e) { zzz6f2_show_toast('📺 ' + zzz_tv_err(e), 'warn'); } }
-            paint(); }, 'PAUSED = no service uses it (TV stops), the login stays'));
+            paint(); }, 'NOT USING = nothing uses it (TV stops), the login stays'));
           const here = zzz_device_id_base(), devs = Array.isArray(c.dev) ? c.dev : [], isHere = devs.some(x => x.id === here);
           ar2.appendChild(btn(devs.length ? '📱 ONLY ' + devs.map(x => x.n).join(', ') : '📱 ALL MY DEVICES', !!devs.length, async () => {
             if (isHere) c.dev = devs.filter(x => x.id !== here); else { const inf = await zzz_dev_info().catch(() => ({ name: 'this device' })); c.dev = devs.concat([{ id: here, k: zzz_dev_keyhash(), n: String(inf.name || 'this device').slice(0, 24) }]); }
@@ -33518,7 +33518,7 @@ async function zzz_conn_open(startTab, opt) {
   async function paintCat() {
     let rows = []; try { const { data: d, error } = await sb.rpc('verso_catalog_list'); if (error) throw error; rows = Array.isArray(d) ? d : []; catRows = rows; } catch (e) { const em = document.createElement('div'); em.className = 'zzz-media-confirm-text'; em.textContent = 'The catalogue cannot be read now.'; body.appendChild(em); return; }
     const LN = { verso: 'VERSO SYSTEM', recommended: 'RECOMMENDED', external: 'EXTERNAL' };
-    const hd = document.createElement('div'); hd.className = 'zzz-media-diss-s'; hd.textContent = 'Services of the catalogue. ☑ = you use it (saved on this device) · a SYSTEM PRESET is ticked for everybody from the start · its login goes into a connector here.'; body.appendChild(hd);
+    const hd = document.createElement('div'); hd.className = 'zzz-media-diss-s'; hd.textContent = '📚 OFFER = the service is in the catalogue, for anybody. ▶ USING = you really use it, and with which login. STOP USING switches it off only for you - the offer and your login stay.'; body.appendChild(hd);
     if (!rows.length) { const em = document.createElement('div'); em.className = 'zzz-media-confirm-text'; em.textContent = 'Nothing in the catalogue yet - APPS › EXTERNAL › + MY SERVICE adds your own.'; body.appendChild(em); }
     rows.forEach(r => { const d = box(); const sc = r.layer === 'external' ? '#e57373' : '#d4af37'; d.style.borderLeft = '5px solid ' + sc;
       const h1 = document.createElement('div'); h1.style.cssText = 'font-weight:800;color:' + sc; h1.textContent = r.name + (r.preset ? ' · ⚙ SYSTEM PRESET' : '') + (r.owner !== 'verso' ? ' · your own' : ''); d.appendChild(h1);
@@ -33530,9 +33530,20 @@ async function zzz_conn_open(startTab, opt) {
         else if (rows.some(x => x.owner === 'verso' && x !== r && zzz_cat_host(x) && zzz_cat_host(x) === host)) mk.push('📦 ALSO IN THE CATALOGUE as a Verso service');
         if (mk.length) { const h3 = document.createElement('div'); h3.style.cssText = 'font-size:12px;color:#d4af37;margin-top:2px'; h3.textContent = mk.join(' · '); d.appendChild(h3); } }
       const rw = document.createElement('div'); rw.style.cssText = 'display:flex;gap:6px;flex-wrap:wrap;margin-top:4px';
-      rw.append(btn((on ? '☑' : '☐') + ' ACTIVE', on, () => { zzz5w9_set_off(r.id, on); paint(); }, on ? 'Tap = you do not use it' : 'Tap = you use it'));
-      if (has) rw.append(btn('✓ ' + (has.n || 'connector'), true, () => { tab = 'conn'; openId = has.id; paint(); }, 'Its connector'));
-      else rw.append(btn('＋ CONNECTOR', false, async () => { const c = zzz_conn_new(); c.from = { k: 'cat', id: r.id };     c.n = r.name.replace(/ · test$/, '').slice(0, 40); if (r.open_url) c.link = r.open_url;
+      const stopped = !!(has && (has.pause || (has.sleep && has.sleep.dec === 'off') || data.lock)), using = has ? !stopped : !!(r.preset && !off);
+      { const st = document.createElement('div'); st.setAttribute('data-zzz-using', r.id); st.style.cssText = 'display:flex;gap:6px 14px;flex-wrap:wrap;font-size:12px;font-weight:700;margin-top:4px';
+        const a1 = document.createElement('span'); a1.style.color = '#8fb8d8'; a1.textContent = '📚 OFFER · ACTIVE';
+        const a2 = document.createElement('span'); a2.style.color = using ? '#8fd18f' : stopped ? '#e8a33d' : '#8a8a8a';
+        a2.textContent = has ? (stopped ? '⏸ NOT USING · ' + (data.lock ? 'LOCK ALL is on' : 'stopped, your login stays') : '▶ USING · your own login „' + (has.n || 'service') + '“') : using ? '▶ USING · part of Verso' : '○ NOT USING · only offered';
+        st.append(a1, a2); d.appendChild(st); }
+      if (has && !data.lock) rw.append(btn(stopped ? '▶ USE AGAIN' : '⏸ STOP USING', stopped, async () => {
+        if (stopped) { if (has.sleep) await zzz_conn_wake(has); delete has.pause; if (off) zzz5w9_set_off(r.id, false); } else has.pause = Date.now();
+        has.at = Date.now(); if (!(await save())) { paint(); return; }
+        if (has.tv) { try { await zzz_tv_call('tv_lock', { id: has.tv, lock: !!has.pause || has.src === 'pkg' }); delete zzzConnStat[has.tv]; } catch (e) { zzz6f2_show_toast('📺 ' + zzz_tv_err(e), 'warn'); } }
+        zzz6f2_show_toast((has.pause ? '⏸ Not using ' : '▶ Using ') + (has.n || r.name) + '.', 'ok', 1800); paint(); }, stopped ? 'It works again with the same login' : 'Nothing uses it (TV stops), your login stays'));
+      else if (!has && r.preset) rw.append(btn(on ? '⏸ STOP USING' : '▶ USE IT', !on, () => { zzz5w9_set_off(r.id, on); paint(); }, on ? 'Tap = you do not use it' : 'Tap = you use it'));
+      if (has) rw.append(btn('🔑 ' + (has.n || 'connector'), false, () => { tab = 'conn'; openId = has.id; paint(); }, 'Its connector'));
+      else rw.append(btn('＋ CONNECTOR', false, async () => { if (off) zzz5w9_set_off(r.id, false); const c = zzz_conn_new(); c.from = { k: 'cat', id: r.id };     c.n = r.name.replace(/ · test$/, '').slice(0, 40); if (r.open_url) c.link = r.open_url;
         c.tags = [zzz_conn_tag(r.sub === 'media' ? 'media' : (r.layer === 'external' ? 'apps' : 'system'), r.sub === 'media' ? (/iptv|tv/i.test(r.name + ' ' + r.info) ? 'iptv' : 'reels') : 'other', host || r.id)];
         data.conn.push(c); tab = 'conn'; openId = c.id; await save(); paint(); }, 'Makes its connector with the right tag - you fill the login'));
       d.appendChild(rw); body.appendChild(d); });
