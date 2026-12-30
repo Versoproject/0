@@ -32212,7 +32212,21 @@ function zzz_wl_paint_now() {
     pv.title = [rs ? (rs.kind === 'access' ? 'ACCESS active (from ' + rs.users + ') - tap / Ctrl + A = end' : 'PREVIEW AS ' + rs.users + ' - tap = end') : '', on ? 'INCOGNITO on - tap = off' : '', op ? 'REMOTE ACCESS open - Ctrl + R = close' : '', lv ? 'LIVE session - Ctrl + L' : ''].filter(Boolean).join(' · ');
   }
   if (x && inp) x.hidden = !inp.value;
+  { const g = document.getElementById('zzzWlGo'); if (g && inp) { const on = zzz_wl_keep().indexOf(zzz_wl_keep_norm(zzz_wl_link(inp.value))) >= 0; g.style.boxShadow = on ? '0 0 0 2px #4caf50' : ''; g.title = on ? 'Open · hold 1 s = forget this address' : 'Open · hold 1 s = remember this address'; } }
   try { zzz_recompute_logo_status(); } catch (e) {}
+}
+
+const ZZZ_WL_HOLD_MS = 1000;
+function zzz_wl_keep_norm(u) { return String(u || '').trim().replace(/^https?:\/\//i, '').replace(/^www\./i, '').replace(/\/+$/, '').replace(/^[^/?#]+/, h => h.toLowerCase()); }
+function zzz_wl_keep() { try { const l = JSON.parse(localStorage.getItem(zzz_ukey('zzz_wl_keep')) || '[]'); return Array.isArray(l) ? l.filter(x => typeof x === 'string' && x) : []; } catch (e) { return []; } }
+function zzz_wl_keep_toggle(v) {
+  const link = zzz_wl_link(v), a = zzz_wl_keep_norm(link);
+  if (!link || !a) { zzz6f2_show_toast('Write a web address first (e.g. github.com/login), then hold 🔍 = remember it.', 'info', 3000); return; }
+  const had = zzz_wl_keep(), on = had.indexOf(a) < 0;
+  try { localStorage.setItem(zzz_ukey('zzz_wl_keep'), JSON.stringify(on ? [a].concat(had).slice(0, 100) : had.filter(x => x !== a))); } catch (e) { zzz6f2_show_toast('⚠ Not saved.', 'warn'); return; }
+  if (!on) { try { const h = zzz_brw_hist().filter(x => zzz_wl_keep_norm(x) !== a); localStorage.setItem(zzz_ukey('zzz_brw_mem'), JSON.stringify(h)); } catch (e) {} }
+  try { zzz_haptic_pulse(on ? 40 : 70); } catch (e) {}
+  zzz6f2_show_toast(on ? '⭐ Remembered: ' + a + ' · hold 🔍 again = forget' : '🗑 Forgotten: ' + a, 'ok', 2600); zzz_wl_paint();
 }
 
 let zzzWlLiveT = 0;
@@ -32283,7 +32297,11 @@ async function zzz_wl_go(watch) {
     const inp = document.getElementById('zzzWlInput'); if (!inp) return false;
     inp.addEventListener('input', () => { zzz_wl_paint(); zzz_wl_live(); });
     inp.addEventListener('focus', () => { if (inp.value.trim().length >= 2) zzz_wl_live(); });
-    { const g = document.getElementById('zzzWlGo'); if (g) { g.addEventListener('click', (e) => { e.stopPropagation(); zzz_wl_load(); });
+    { const g = document.getElementById('zzzWlGo'); if (g) { let ht = null, held = 0; const off = () => { clearTimeout(ht); ht = null; };
+      g.style.touchAction = 'manipulation'; g.addEventListener('contextmenu', (e) => e.preventDefault());
+      g.addEventListener('pointerdown', () => { off(); ht = setTimeout(() => { held = Date.now(); zzz_wl_keep_toggle(inp.value); }, ZZZ_WL_HOLD_MS); });
+      ['pointerup', 'pointercancel', 'pointerleave'].forEach(n => g.addEventListener(n, () => { if (held) held = Date.now(); off(); }));
+      g.addEventListener('click', (e) => { e.stopPropagation(); if (held && Date.now() - held < 700) { held = 0; e.preventDefault(); return; } held = 0; zzz_wl_load(); });
       try { const m = zzz_mic_btn(inp, () => zzz_wl_load(), 'zzz-wl-btn zzz-wl-mic'); g.parentNode.insertBefore(m, g); } catch (e) {}
       try { const fv = document.createElement('button'); fv.type = 'button'; fv.className = 'zzz-wl-btn zzz-wl-fav'; fv.textContent = '🔖'; fv.title = 'VB SPACE'; fv.addEventListener('click', (e) => { e.stopPropagation(); zzz_brw_fav_open(); }); g.parentNode.insertBefore(fv, g); } catch (e) {} } }
     inp.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); zzz_wl_go(false); } if (e.key === 'Escape') { inp.value = ''; zzz_wl_paint(); inp.blur(); } });
@@ -65729,6 +65747,14 @@ async function zzz_quick_setup_render(host) {
     const sm = document.createElement('small'); sm.className = 'zzz14b2-now'; const tb = ZZZ10_0_TABS.find(t => t.key === it.tab); sm.textContent = zzz_setcat_cks(it) + (tb ? ' · ' + tb.label : ''); l.appendChild(sm); r.appendChild(l);
     const b = document.createElement('button'); b.type = 'button'; b.className = 'zzz16-btn is-on'; b.textContent = '⚙'; b.title = 'Set it here';
     b.addEventListener('click', () => { if (ZZZ_SET_INLINE[it.name]) zzz_setcat_item(it, () => open_settings_workspace()); else zzz_setcat_live(it.s); }); r.appendChild(b); box.appendChild(r); });
+  { sec('⭐ WEB LINE · remembered addresses');
+    const w = document.createElement('div'); w.setAttribute('data-zzz-wlkeep', '1'); box.appendChild(w);
+    const paint = () => { w.textContent = ''; const l = zzz_wl_keep(), n = document.createElement('div'); n.className = 'zzz-media-diss-s';
+      n.textContent = (l.length ? '' : 'Nothing remembered yet. ') + 'Write an address in the Web line and hold 🔍 for 1 s = remember it, hold again = forget. Saved on this device, only for you.'; w.appendChild(n);
+      l.forEach(a => { const r = document.createElement('div'); r.className = 'zzz16-row'; const t = document.createElement('div'); t.style.cssText = 'overflow-wrap:anywhere;min-width:0'; t.textContent = a; r.appendChild(t);
+        const g = document.createElement('div'); g.style.cssText = 'display:flex;gap:6px;flex:0 0 auto'; const mk = (x, on, fn) => { const b = document.createElement('button'); b.type = 'button'; b.className = 'zzz16-btn' + (on ? ' is-on' : ''); b.textContent = x; b.addEventListener('click', fn); g.appendChild(b); };
+        mk('🌐 OPEN', true, () => zzz_vb_go('https://' + a)); mk('🗑 FORGET', false, () => { zzz_wl_keep_toggle(a); paint(); }); r.appendChild(g); w.appendChild(r); }); };
+    paint(); }
   host.appendChild(box);
   zzz_setup_everyday_render((() => { const d = document.createElement('div'); host.appendChild(d); return d; })(), 'only-minimal');
 }
@@ -78792,11 +78818,14 @@ function zzz_brw_open(q, opts) {
     try { zzz_ls_get().forEach(e => { const h = zzz_ls_hostof(e.u); if (h && !seen[h]) seen[h] = { n: e.n || h, u: /^https?:/i.test(e.u) ? e.u : 'https://' + e.u, my: 1 }; }); } catch (e) {}
     let mine = false; try { mine = !!window.zzzGateHostIdx && window.zzzGateHostUser === String(zzz0r1_get_current_username() || ''); } catch (e) {}
     const ix = mine ? window.zzzGateHostIdx : {}; Object.keys(ix).forEach(h => { if (ix[h].off) return; if (seen[h]) { seen[h].svc = ix[h].n; } else seen[h] = { n: ix[h].n, u: 'https://' + h + '/', svc: ix[h].n }; });
+    const kept = zzz_wl_keep().filter(a => a.toLowerCase().indexOf(w) >= 0).slice(0, 6);
+    kept.forEach(a => { const r = card('⭐ ' + a, 'remembered address · hold 🔍 = forget', 'REMEMBERED'); btn(r, '🌐 OPEN', 'Opens it in VB', () => zzz_vb_go('https://' + a), 'is-on');
+      btn(r, '🗑 FORGET', 'Takes it out of your remembered addresses', () => { zzz_wl_keep_toggle(a); run(); }); });
     const l = Object.keys(seen).filter(h => (h + ' ' + seen[h].n + ' ' + (seen[h].svc || '')).toLowerCase().indexOf(w) >= 0).slice(0, 6);
     l.forEach(h => { const x = seen[h], r = card((x.svc ? '🔑 ' : '🔰 ') + (x.svc || x.n), h + (x.svc ? ' · your OVERSE GATE service' : '') + (x.my ? ' · MY SITES, stays logged in' : ''), 'MY SITES');
       btn(r, '🌐 OPEN', 'Opens it in VB', () => zzz_vb_go(x.u), 'is-on'); });
-    if (!l.length && !mine) note('🔑 Your OVERSE GATE services are locked - they are searched after you open SERVICES once.');
-    return l.length;
+    if (!l.length && !kept.length && !mine) note('🔑 Your OVERSE GATE services are locked - they are searched after you open SERVICES once.');
+    return l.length + kept.length;
   };
   const run = async () => {
     const q = String(inp.value || '').trim(); out.innerHTML = '';
@@ -79318,6 +79347,7 @@ function zzz_brw_render_opts(box) {
 function zzz_wl_ac_list() {
   const out = [], seen = new Set();
   const add = (x) => { let a = String(x || '').trim().toLowerCase().replace(/^https?:\/\//, '').replace(/^www\./, '').replace(/\/+$/, ''); if (!a || /\s/.test(a) || !/\./.test(a) || seen.has(a)) return; seen.add(a); out.push(a); };
+  try { zzz_wl_keep().forEach(add); } catch (e) {}
   try { String(zzz_brw_opts().vbs || '').split(/[\s,]+/).forEach(add); } catch (e) {}
   try { zzz_brw_hist().forEach(add); } catch (e) {}
   return out;
