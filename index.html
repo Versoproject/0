@@ -32930,16 +32930,17 @@ function zzz_conn_ask_secret(title, text, done) {
   mk('CANCEL', false, end);
   key._vkbOk = ok; b.appendChild(row); o.appendChild(b); document.body.appendChild(o);
 }
+async function zzz_conn_saved_toast(label, p) { let ok = true; try { ok = (await p) !== false; } catch (e) { ok = false; } if (ok) zzz6f2_show_toast('✓ ' + label + ' saved.', 'ok', 1600); else zzz6f2_show_toast('⚠ ' + label + ' NOT saved.', 'warn', 5000); }
 function zzz_conn_secret_row(host, label, get, set, changed, multi) {
   const r = document.createElement('div'); r.style.cssText = 'display:flex;align-items:center;gap:4px;margin:4px 0';
   const l = document.createElement('span'); l.style.cssText = 'flex:0 0 96px;color:#d4af37;font-size:12px;font-weight:700;line-height:1.15'; l.textContent = label;
   const v = document.createElement('span'); v.style.cssText = 'flex:1 1 30px;min-width:0;overflow:hidden;color:#fff;font-size:13px;word-break:break-all;white-space:pre-wrap';
-  let tm = null; const paint = (show) => { const x = get(); v.textContent = !x ? '—' : (show ? x : '•'.repeat(Math.min(12, String(x).length))); };
+  let tm = null, seen = false, eye = null; const paint = (show) => { const x = get(); seen = !!(show && x); if (eye) { eye.textContent = seen ? '🙈' : '👁'; eye.title = seen ? 'Hide' : 'Show for 10 seconds'; } v.textContent = !x ? '—' : (show ? x : '•'.repeat(Math.min(12, String(x).length))); };
   const mk = (t, title, fn) => { const x = document.createElement('button'); x.type = 'button'; x.className = 'zzz-media-btn'; x.style.cssText = 'padding:2px 6px;font-size:11px;flex:0 0 auto'; x.textContent = t; x.title = title; x.addEventListener('click', fn); return x; };
   r.append(l, v,
-    mk('SET', 'Type it on the VERSO PASSBOARD or paste it', () => zzz_conn_ask_secret(label, multi ? 'Paste or type the codes (one per line when pasted).' : 'Type it with the Verso keyboard, or PASTE.', (x) => { set(x); paint(false); changed(); })),
+    mk('SET', 'Type it on the VERSO PASSBOARD or paste it', () => zzz_conn_ask_secret(label, multi ? 'Paste or type the codes (one per line when pasted).' : 'Type it with the Verso keyboard, or PASTE.', (x) => { set(x); paint(false); zzz_conn_saved_toast(label, changed()); })),
     mk('COPY', 'Copy - the clipboard is emptied after 30 s', () => zzz_conn_copy(get(), label)),
-    mk('👁', 'Show for 10 seconds', () => { paint(true); clearTimeout(tm); tm = setTimeout(() => paint(false), 10000); }));
+    eye = mk('👁', 'Show for 10 seconds', () => { clearTimeout(tm); if (seen) { paint(false); return; } paint(true); tm = setTimeout(() => paint(false), 10000); }));
   paint(false); host.appendChild(r); return r;
 }
 function zzz_conn_text_row(host, label, get, set, changed, ph) {
@@ -32950,12 +32951,12 @@ function zzz_conn_text_row(host, label, get, set, changed, ph) {
   i.name = 'zzzc' + Math.random().toString(36).slice(2, 8); i.setAttribute('autocomplete', 'off'); i.setAttribute('data-lpignore', 'true'); i.setAttribute('data-form-type', 'other');
   i.readOnly = true; i.addEventListener('focus', () => { i.readOnly = false; }, { once: true }); i.addEventListener('pointerdown', () => { i.readOnly = false; }, { once: true });
 
-  let last = i.value, tm = null; const commit = () => { clearTimeout(tm); const v = i.value.trim(); if (v === last) return; last = v; set(v); changed(); };
+  let last = i.value, tm = null, saving = true; const commit = () => { clearTimeout(tm); const v = i.value.trim(); if (v === last) return; last = v; set(v); saving = changed(); };
   i.addEventListener('change', commit); i.addEventListener('blur', commit);
   i.addEventListener('input', () => { clearTimeout(tm); tm = setTimeout(() => { set(i.value.trim()); }, 800); });
   i.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); commit(); i.blur(); } });
   const ok = document.createElement('button'); ok.type = 'button'; ok.className = 'zzz-media-btn is-on'; ok.style.cssText = 'padding:2px 8px;font-size:11px;flex:0 0 auto'; ok.textContent = '✓ OK'; ok.title = 'Save this field';
-  ok.addEventListener('click', () => { commit(); i.blur(); zzz6f2_show_toast('✓ ' + label + ' saved.', 'ok', 1200); });
+  ok.addEventListener('click', () => { commit(); i.blur(); zzz_conn_saved_toast(label, saving); });
   i._vkbOk = ok;
   r.append(l, i, ok); host.appendChild(r); return i;
 }
@@ -33188,7 +33189,7 @@ async function zzz_conn_wake(c) {
 function zzz_conn_take(g, fn) { const n0 = g.childNodes.length; fn(); return Array.from(g.childNodes).slice(n0); }
 function zzz_conn_fold(g, key, rows, opts) {
   const set = rows.filter(r => r[1]).length, title = g.firstChild, open = zzzConnMore.has(key);
-  if (title) { const m = document.createElement('span'); m.style.cssText = 'margin-left:6px;font-weight:700;color:' + (set ? '#8fd18f' : '#8a8a8a'); m.textContent = set ? '✓ ' + set + ' set' : '· empty'; title.appendChild(m); }
+  if (title) { const m = document.createElement('span'); m.style.cssText = 'margin-left:6px;font-weight:700;color:' + (set ? '#8fd18f' : '#8a8a8a'); m.textContent = set ? '✓ ' + set + ' set' : '· empty'; title.appendChild(m); g._zzzBadge = (n) => { m.style.color = n ? '#8fd18f' : '#8a8a8a'; m.textContent = n ? '✓ ' + n + ' set' : '· empty'; }; }
   if (!set && opts && opts.foldEmpty) {
     const rest = Array.from(g.childNodes).slice(1); if (!open) rest.forEach(x => { x.style.display = 'none'; });
     title.style.cursor = 'pointer'; title.appendChild(document.createTextNode(open ? '  ▾' : '  ▸ tap to fill'));
@@ -33220,10 +33221,14 @@ async function zzz_conn_open(startTab, opt) {
     const sub = { v: 2, shadow: 1, conn: data.conn.filter(x => x.sh && !ids.has(x.id)).map(x => Object.assign({}, x)).concat(pend), codes: [], lock: data.lock || undefined };
     if (!shadowData && !sub.conn.length) return; shadowData = sub; await zzz_vault_save('connectors_shadow', sub);
     if (data.shk) zzz_shadow_part_put(data.shk, sub); };
+  let saveNo = 0, saveState = null; const saveShow = () => { try { body.querySelectorAll('[data-zzz-saved]').forEach(x => { x.textContent = saveState ? saveState.t : 'Every ✓ OK and SET saves at once.'; x.style.color = saveState ? saveState.c : '#8a8a8a'; }); } catch (e) {} };
+  const saveLine = () => { const x = document.createElement('div'); x.setAttribute('data-zzz-saved', '1'); x.style.cssText = 'font-size:12px;font-weight:700;margin:4px 0;text-align:center'; return x; };
   const save = async () => {
     if (shadow) data.conn.forEach(x => { if ((x.at || 0) > openedAt || (x.off || 0) > openedAt) { x.shp = Math.max(x.at || 0, x.off || 0); x.sh = 1; } });
-    if (!(await zzz_vault_save(slotMain, data))) zzz6f2_show_toast('Not saved - the personal key is locked.', 'warn'); else await shadowWrite();
-    infoPaint(); try { zzz_reels_svc_mirror(data); } catch (e) {} };
+    const my = ++saveNo; saveState = { t: '… saving', c: '#e8a33d' }; saveShow(); let ok = false;
+    try { ok = !!(await zzz_vault_save(slotMain, data)); if (ok) await shadowWrite(); else zzz6f2_show_toast('Not saved - the personal key is locked.', 'warn'); } catch (e) { ok = false; }
+    if (my === saveNo) { saveState = ok ? { t: '✓ ALL SAVED · ' + new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' }), c: '#8fd18f' } : { t: '⚠ NOT SAVED - tap ✓ SAVE again', c: '#ff8a80' }; saveShow(); }
+    infoPaint(); try { zzz_reels_svc_mirror(data); } catch (e) {} return ok; };
   let tab = startTab === 'codes' ? 'codes' : 'conn', showOff = false, openId = null, timer = null, find = '';
   const o = document.createElement('div'); o.className = 'zzz-media-confirm zzzfin-mv';
   const b = document.createElement('div'); b.className = 'zzz-media-confirm-box zzzfin-mv-box'; b.setAttribute('data-5s', 'OVERSE GATE SERVICES'); b.style.cssText = 'max-height:88vh;overflow:auto';
@@ -33305,7 +33310,7 @@ async function zzz_conn_open(startTab, opt) {
       d.appendChild(head);
       if (zzz_conn_tags(c).length) { const tl = document.createElement('div'); tl.style.cssText = 'color:#8fb8d8;font-size:11px;margin:-2px 0 2px'; tl.textContent = '🏷 ' + c.tags.join(' · '); d.appendChild(tl); }
       if (openId === c.id && !c.off) {
-        let restat = null; const ch = () => { c.at = Date.now(); save(); if (restat) { try { restat(); } catch (e) {} } };
+        let restat = null, badge = null; const ch = () => { c.at = Date.now(); const p = save(); if (restat) { try { restat(); } catch (e) {} } if (badge) { try { badge(); } catch (e) {} } return p; };
         const ways = (c.need || []).map(k => (ZZZ_CONN_NEEDS.find(x => x[0] === k) || [])[1]).filter(Boolean);
         const hint = document.createElement('div'); hint.className = 'zzz-media-diss-s'; hint.textContent = ways.length ? 'This login asks for: ' + ways.join(' → ') + '.' : 'Mark below what this login asks for.'; d.appendChild(hint);
 
@@ -33313,7 +33318,7 @@ async function zzz_conn_open(startTab, opt) {
           const t = document.createElement('div'); t.style.cssText = 'color:' + col + ';font-size:12px;font-weight:800;letter-spacing:.5px'; t.textContent = title; x.appendChild(t);
           if (sub) { const u = document.createElement('div'); u.className = 'zzz-media-diss-s'; u.style.margin = '0 0 2px'; u.textContent = sub; x.appendChild(u); }
           d.appendChild(x); return x; };
-        zzz_conn_text_row(d, 'NAME', () => c.n, (v) => { c.n = v.slice(0, 40); }, () => { ch(); }, 'e.g. GitHub');
+        zzz_conn_text_row(d, 'NAME', () => c.n, (v) => { c.n = v.slice(0, 40); }, ch, 'e.g. GitHub');
 
         const sg = grp('🏷 SERVICE · USED BY · STATUS', 'Which service it is (tags put it in the right catalogue), who uses it and how it is.', '#8fb8d8');
         { const tr = document.createElement('div'); tr.style.cssText = 'display:flex;gap:4px;flex-wrap:wrap;align-items:center;margin:4px 0';
@@ -33405,8 +33410,9 @@ async function zzz_conn_open(startTab, opt) {
         fr.push([zzz_conn_take(g, () => zzz_conn_secret_row(g, 'RECOVERY CODES', () => c.codes, (v) => { c.codes = v; }, ch, true)), !!c.codes]);
         fr.push([zzz_conn_take(g, () => kvList(g, 'SPECIAL PASSWORDS', c.extra || (c.extra = []), ch)), !!(c.extra && c.extra.length)]);
         zzz_conn_fold(g, c.id + ':login', fr, { repaint: paint });
+        { const gl = g; badge = () => { if (gl._zzzBadge) gl._zzzBadge([c.user, c.pw, c.totp, c.tokens && c.tokens.length, c.codes, c.extra && c.extra.length].filter(Boolean).length); }; }
         const gHow = g = grp('🧭 HOW YOU LOG IN', 'The page and the order of the steps.', '#b8b8b8');
-        const li = zzz_conn_text_row(g, 'LINK', () => c.link, (v) => { const r = zzz_conn_recognize(v); if (r && (r.user || r.pw)) zzz6f2_show_toast(zzz_conn_apply_link(c, v), 'ok', 5000); else { c.link = v; if (r) zzz_conn_addtag(c, r.tag); } }, () => { ch(); paint(); }, 'https://… (login page)');
+        const li = zzz_conn_text_row(g, 'LINK', () => c.link, (v) => { const r = zzz_conn_recognize(v); if (r && (r.user || r.pw)) zzz6f2_show_toast(zzz_conn_apply_link(c, v), 'ok', 5000); else { c.link = v; if (r) zzz_conn_addtag(c, r.tag); } }, () => { const p = ch(); paint(); return p; }, 'https://… (login page)');
         g.appendChild(btn('OPEN LINK', false, () => { const u = String(c.link || li.value || '').trim(); if (!/^https:\/\//i.test(u)) { zzz6f2_show_toast('Write the link first (https://…).', 'warn'); return; } window.open(u, '_blank', 'noopener'); }, 'Opens the login page - you log in yourself'));
         const nh = document.createElement('div'); nh.style.cssText = 'color:#d4af37;font-size:12px;font-weight:700;margin-top:6px'; nh.textContent = 'STEPS (tap in the order it asks)'; g.appendChild(nh);
         const nr = document.createElement('div'); nr.style.cssText = 'display:flex;gap:6px;flex-wrap:wrap;margin:4px 0';
@@ -33422,13 +33428,14 @@ async function zzz_conn_open(startTab, opt) {
         fi.push([zzz_conn_take(g, () => zzz_conn_text_row(g, 'NOTE', () => c.note, (v) => { c.note = v; }, ch, 'anything to remember')), !!c.note]);
         fi.push([zzz_conn_take(g, () => zzz_conn_text_row(g, 'PASSKEY · WHERE', () => c.pk, (v) => { c.pk = v.slice(0, 120); }, ch, 'e.g. Fold, Google Password Manager')), !!c.pk]);
         zzz_conn_fold(g, c.id + ':info', fi, { foldEmpty: true, repaint: paint });
+        d.appendChild(saveLine());
         { const sv = document.createElement('div'); sv.style.cssText = 'display:flex;gap:6px;flex-wrap:wrap;justify-content:center;margin:8px 0 2px';
           { const offN = zzz_conn_offline(c);
             sv.append(btn(offN ? '📴 OFFLINE-NEEDED' : '☁ ONLINE-ONLY', offN, () => { c.offn = offN ? 'online' : 'offline'; ch(); paint(); }, offN ? 'Kept in your .overse file (secure part, KEY LOCK + MV) - works without internet, e.g. a Bluetooth lock' : 'Never in the .overse file - it comes with your login (cloud service)')); }
           if (!shadow && gst && gst.staged) sv.append(btn(c.sh ? '🕶 IN SHADOW' : '🕶 NOT IN SHADOW', !!c.sh, () => { c.sh = c.sh ? undefined : 1; ch(); paint(); }, 'In SHADOW = this connector also opens in the SHADOW part (FOREIGN device / SHADOW on). Not in SHADOW = only on MY DEVICE.'));
           if (connEmpty(c)) sv.append(btn('🗑 DISCARD', false, () => { data.conn = data.conn.filter(x => x !== c); openId = null; save(); paint(); }, 'Nothing filled in - throw this connector away'));
-          sv.append(btn('✓ SAVE · ▴ FOLD', true, async () => { try { document.activeElement && document.activeElement.blur(); } catch (e) {} c.at = Date.now(); await save(); openId = null; zzz6f2_show_toast('✓ ' + (c.n || 'Connector') + ' saved.', 'ok', 1400); paint(); }, 'Saves and folds this connector'),
-            btn('✓ SAVE · CLOSE', false, async () => { try { document.activeElement && document.activeElement.blur(); } catch (e) {} c.at = Date.now(); await save(); close(); }, 'Saves and closes CONNECTORS'));
+          sv.append(btn('✓ SAVE · ▴ FOLD', true, async () => { try { document.activeElement && document.activeElement.blur(); } catch (e) {} c.at = Date.now(); if (!(await save())) return; openId = null; zzz6f2_show_toast('✓ ' + (c.n || 'Connector') + ' saved.', 'ok', 1400); paint(); }, 'Saves and folds this connector'),
+            btn('✓ SAVE · CLOSE', false, async () => { try { document.activeElement && document.activeElement.blur(); } catch (e) {} c.at = Date.now(); if (!(await save())) return; zzz6f2_show_toast('✓ ' + (c.n || 'Connector') + ' saved.', 'ok', 1400); close(); }, 'Saves and closes CONNECTORS'));
           d.appendChild(sv); }
         { const rr = document.createElement('div'); rr.style.cssText = 'display:flex;justify-content:flex-end;gap:6px;flex-wrap:wrap;margin-top:4px';
           if (!c.sleep) rr.appendChild(btn('💤 I REMOVED THIS ACCOUNT', false, async () => { await zzz_conn_sleep_put(c, '🟡 you removed the account at the service', zzz_conn_sleep_def()); await save(); paint(); }, 'The account is gone at the service - the card falls asleep (SETTINGS choice: deactivate or keep), nothing deleted'));
@@ -33437,6 +33444,7 @@ async function zzz_conn_open(startTab, opt) {
       }
       body.appendChild(d);
     }
+    saveShow();
   }
 
   async function paintCat() {
@@ -33468,7 +33476,7 @@ async function zzz_conn_open(startTab, opt) {
     body.appendChild(top);
     const shown = data.codes.filter(k => showOff ? k.off : !k.off);
     if (!shown.length) { const em = document.createElement('div'); em.className = 'zzz-media-confirm-text'; em.textContent = showOff ? 'Nothing removed.' : 'Your own codes - door lock, alarm, bike lock, locker … Tap + CODE.'; body.appendChild(em); }
-    shown.forEach(k => { const d = box(); const ch = () => { k.at = Date.now(); save(); };
+    shown.forEach(k => { const d = box(); const ch = () => { k.at = Date.now(); return save(); };
       zzz_conn_text_row(d, 'NAME', () => k.n, (v) => { k.n = v.slice(0, 60); }, ch, 'e.g. front door');
       zzz_conn_secret_row(d, 'CODE', () => k.v, (v) => { k.v = v; }, ch);
       zzz_conn_text_row(d, 'NOTE', () => k.note, (v) => { k.note = v; }, ch, 'where / how');
@@ -71812,6 +71820,7 @@ function zzz_vkb_fit_dialogs(panel, y) {
     document.querySelectorAll('.zzz-media-confirm').forEach((o) => {
       o.style.bottom = kb + 'px'; o.style.alignItems = 'center'; o.style.paddingTop = '6px'; o.classList.add('is-kb-up');
       const box = o.querySelector('.zzz-media-confirm-box'); if (!box) return;
+      if (!box._zzzKbOld) box._zzzKbOld = { m: box.style.maxHeight, o: box.style.overflowY, s: box.style.boxSizing };
       box.style.maxHeight = 'calc(100% - 12px)'; box.style.overflowY = 'auto'; box.style.boxSizing = 'border-box';
     });
     const t = panel && panel._target; const box = t && t.closest && t.closest('.zzz-media-confirm-box');
@@ -71872,7 +71881,7 @@ function zzz_vkb_lift_fullscreen(panel, t, y) {
 }
 function zzz_vkb_unfit_dialogs() {
   document.querySelectorAll('.zzz-media-confirm.is-kb-up').forEach((o) => { o.classList.remove('is-kb-up'); o.style.bottom = ''; o.style.alignItems = ''; o.style.paddingTop = '';
-    const box = o.querySelector('.zzz-media-confirm-box'); if (box) { box.style.maxHeight = ''; box.style.overflowY = ''; } });
+    const box = o.querySelector('.zzz-media-confirm-box'); if (box) { const k = box._zzzKbOld || { m: '', o: '', s: '' }; delete box._zzzKbOld; box.style.maxHeight = k.m; box.style.overflowY = k.o; box.style.boxSizing = k.s; } });
 }
 
 window.addEventListener('hashchange', () => {
