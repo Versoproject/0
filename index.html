@@ -32960,7 +32960,20 @@ function zzz_conn_text_row(host, label, get, set, changed, ph) {
   i._vkbOk = ok;
   r.append(l, i, ok); host.appendChild(r); return i;
 }
-function zzz_conn_new() { return { id: 'c' + Date.now().toString(36) + Math.floor(Math.random() * 1e4).toString(36), n: '', link: '', user: '', pw: '', totp: null, tokens: [], codes: '', extra: [], note: '', need: ['pw'], auto: false, at: Date.now() }; }
+function zzz_conn_made(c) { if (Number(c && c.made)) return Number(c.made); const t = parseInt(String((c && c.id) || '').slice(1, 9), 36); return t > 1767225600000 && t <= Date.now() + 86400000 ? t : 0; }
+function zzz_conn_when(t) { return new Date(t).toLocaleString([], { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' }); }
+const ZZZ_CONN_CHG = [['n', 'NAME'], ['link', 'LINK'], ['user', 'USERNAME'], ['pw', 'PASSWORD'], ['totp', 'AUTHENTICATOR'], ['tokens', 'TOKENS'], ['codes', 'RECOVERY CODES'], ['extra', 'SPECIAL PASSWORDS'], ['v', 'CODE'], ['note', 'NOTE']];
+function zzz_conn_snap(c) { const o = {}; ZZZ_CONN_CHG.forEach(([k]) => { o[k] = JSON.stringify(Array.isArray(c[k]) && !c[k].length ? '' : (c[k] || '')); }); return o; }
+function zzz_conn_stamp(c, snap) { const now = Date.now(), s2 = zzz_conn_snap(c); ZZZ_CONN_CHG.forEach(([k]) => { if (s2[k] !== snap[k]) { c.chg = c.chg || {}; c.chg[k] = now; snap[k] = s2[k]; } }); }
+function zzz_conn_dates(c) { const m = zzz_conn_made(c), g = c.chg || {};
+  const l = ZZZ_CONN_CHG.map(([k, n]) => [n, Number(g[k]) || (k === 'pw' ? Number(c.pwAt) || 0 : 0)]).filter(x => x[1]).sort((a, b) => b[1] - a[1]);
+  return '📅 ADDED TO VERSO: ' + (m ? zzz_conn_when(m) : 'not known') + (l.length ? ' · CHANGED: ' + l.map(x => x[0] + ' ' + zzz_conn_when(x[1])).join(' · ') : ''); }
+function zzz_conn_site(c) { return zzz_conn_host(c.link) || zzz_conn_host(c.n); }
+function zzz_conn_twins(c, list) { const h = zzz_conn_site(c); return h ? list.filter(d => d !== c && !d.off && zzz_conn_site(d) === h) : []; }
+function zzz_conn_twin_text(c, list) { const tw = zzz_conn_twins(c, list); if (!tw.length) return '';
+  const u = String(c.user || '').trim().toLowerCase(), same = u ? tw.filter(d => String(d.user || '').trim().toLowerCase() === u) : [];
+  return 'ℹ ' + zzz_conn_site(c) + ' is already here: ' + tw.map(d => '„' + (d.n || 'service') + '“ (' + (d.user || 'no username') + ')').join(', ') + (same.length ? ' - SAME USERNAME, probably the same account twice.' : '. More accounts on one site are fine - just check it is not a double.'); }
+function zzz_conn_new() { return { id: 'c' + Date.now().toString(36) + Math.floor(Math.random() * 1e4).toString(36), n: '', link: '', user: '', pw: '', totp: null, tokens: [], codes: '', extra: [], note: '', need: ['pw'], auto: false, at: Date.now(), made: Date.now() }; }
 
 const ZZZ_CONN_CATS = [
   ['media', 'MEDIA', ['iptv', 'reels', 'playlist', 'video', 'music', 'radio', 'podcast']], ['ai', 'AI SERVICES', ['chat', 'voice', 'image']],
@@ -33309,10 +33322,15 @@ async function zzz_conn_open(startTab, opt) {
       if (showOff) head.appendChild(btn('↩', false, async () => { delete c.off; await save(); if (c.tv && !c.pause && !data.lock && c.src !== 'pkg') zzz_tv_call('tv_lock', { id: c.tv, lock: false }).catch(() => {}); paint(); }, 'Put back'));
       d.appendChild(head);
       if (zzz_conn_tags(c).length) { const tl = document.createElement('div'); tl.style.cssText = 'color:#8fb8d8;font-size:11px;margin:-2px 0 2px'; tl.textContent = '🏷 ' + c.tags.join(' · '); d.appendChild(tl); }
+      if (openId !== c.id && !c.off) { const n = zzz_conn_twins(c, data.conn).length; if (n) { const x = document.createElement('div'); x.setAttribute('data-zzz-twins', '1'); x.style.cssText = 'color:#8fb8d8;font-size:11px;margin:-2px 0 2px'; x.textContent = 'ℹ ' + (n + 1) + ' × ' + zzz_conn_site(c) + (c.user ? ' · ' + c.user : ''); d.appendChild(x); } }
       if (openId === c.id && !c.off) {
-        let restat = null, badge = null; const ch = () => { c.at = Date.now(); const p = save(); if (restat) { try { restat(); } catch (e) {} } if (badge) { try { badge(); } catch (e) {} } return p; };
+        const snap = zzz_conn_snap(c); let twinT = '';
+        const dt = document.createElement('div'); dt.className = 'zzz-media-diss-s'; dt.setAttribute('data-zzz-dates', '1');
+        const tw = document.createElement('div'); tw.setAttribute('data-zzz-twin', '1'); tw.style.cssText = 'color:#8fb8d8;font-size:12px;font-weight:700;margin:2px 0';
+        const facts = () => { dt.textContent = zzz_conn_dates(c); const t = zzz_conn_twin_text(c, data.conn); tw.textContent = t; tw.style.display = t ? '' : 'none'; return t; };
+        let restat = null, badge = null; const ch = () => { c.at = Date.now(); zzz_conn_stamp(c, snap); const t = facts(); if (t && t !== twinT) zzz6f2_show_toast(t, 'info', 6000); twinT = t; const p = save(); if (restat) { try { restat(); } catch (e) {} } if (badge) { try { badge(); } catch (e) {} } return p; };
         const ways = (c.need || []).map(k => (ZZZ_CONN_NEEDS.find(x => x[0] === k) || [])[1]).filter(Boolean);
-        const hint = document.createElement('div'); hint.className = 'zzz-media-diss-s'; hint.textContent = ways.length ? 'This login asks for: ' + ways.join(' → ') + '.' : 'Mark below what this login asks for.'; d.appendChild(hint);
+        const hint = document.createElement('div'); hint.className = 'zzz-media-diss-s'; hint.textContent = ways.length ? 'This login asks for: ' + ways.join(' → ') + '.' : 'Mark below what this login asks for.'; d.appendChild(hint); twinT = facts(); d.append(dt, tw);
 
         const grp = (title, sub, col) => { const x = document.createElement('div'); x.style.cssText = 'border:1px solid ' + col + ';border-radius:10px;padding:6px 8px;margin:8px 0';
           const t = document.createElement('div'); t.style.cssText = 'color:' + col + ';font-size:12px;font-weight:800;letter-spacing:.5px'; t.textContent = title; x.appendChild(t);
@@ -33476,10 +33494,10 @@ async function zzz_conn_open(startTab, opt) {
     body.appendChild(top);
     const shown = data.codes.filter(k => showOff ? k.off : !k.off);
     if (!shown.length) { const em = document.createElement('div'); em.className = 'zzz-media-confirm-text'; em.textContent = showOff ? 'Nothing removed.' : 'Your own codes - door lock, alarm, bike lock, locker … Tap + CODE.'; body.appendChild(em); }
-    shown.forEach(k => { const d = box(); const ch = () => { k.at = Date.now(); return save(); };
+    shown.forEach(k => { const d = box(); const snap = zzz_conn_snap(k), dt = document.createElement('div'); dt.className = 'zzz-media-diss-s'; dt.textContent = zzz_conn_dates(k); const ch = () => { k.at = Date.now(); zzz_conn_stamp(k, snap); dt.textContent = zzz_conn_dates(k); return save(); };
       zzz_conn_text_row(d, 'NAME', () => k.n, (v) => { k.n = v.slice(0, 60); }, ch, 'e.g. front door');
       zzz_conn_secret_row(d, 'CODE', () => k.v, (v) => { k.v = v; }, ch);
-      zzz_conn_text_row(d, 'NOTE', () => k.note, (v) => { k.note = v; }, ch, 'where / how');
+      zzz_conn_text_row(d, 'NOTE', () => k.note, (v) => { k.note = v; }, ch, 'where / how'); d.appendChild(dt);
       d.appendChild(showOff ? btn('↩ put back', false, async () => { delete k.off; await save(); paint(); }) : btn('× REMOVE', false, async () => { k.off = Date.now(); await save(); paint(); }));
       body.appendChild(d); });
   }
@@ -66929,7 +66947,7 @@ function zzz2rws_queue_sync() {
   zzz2rws_sync_gold();
 })();
 
-const VERSO_BUILD = '2026-12-30 13:49';
+const VERSO_BUILD = '2026-12-30 14:23';
 
 const ZZZ_DEV_AUTO_UPDATE = true;
 let zzzDevAuSig = null, zzzDevAuAt = 0, zzzDevAuBusy = false;
